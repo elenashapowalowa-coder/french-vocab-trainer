@@ -1,0 +1,1562 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Atelier de Mots — Тренажёр французской лексики</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SheetJS для чтения и генерации Excel (.xlsx / .xls / .csv) -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca'
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* 3D-переворот флип-карточки */
+    .perspective {
+      perspective: 1200px;
+    }
+    .flip-card-inner {
+      position: relative;
+      width: 100%;
+      min-height: 370px;
+      transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+      transform-style: preserve-3d;
+    }
+    .flip-card-inner.is-flipped {
+      transform: rotateY(180deg);
+    }
+    .flip-face {
+      position: absolute;
+      inset: 0;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .flip-face-back {
+      transform: rotateY(180deg);
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col">
+
+  <!-- Уведомление (toast) -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden max-w-sm rounded-xl bg-slate-900 text-white px-4 py-3 text-sm shadow-xl transition-all duration-300"></div>
+
+  <!-- Модальное окно подтверждения сброса -->
+  <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
+    <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100">
+      <h3 id="confirmTitle" class="text-lg font-semibold text-slate-900">Подтвердите действие</h3>
+      <p id="confirmText" class="mt-2 text-sm text-slate-600">Вы уверены?</p>
+      <div class="mt-6 flex items-center justify-end gap-3">
+        <button id="confirmCancel" class="rounded-xl px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 transition">Отмена</button>
+        <button id="confirmOk" class="rounded-xl bg-rose-600 px-4 py-2 text-sm font-medium text-white hover:bg-rose-700 transition">Сбросить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Шапка -->
+  <header class="bg-white/90 backdrop-blur border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 py-4 flex flex-col gap-3">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="h-10 w-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold text-lg shadow-sm shrink-0">
+            Fr
+          </div>
+          <div>
+            <h1 class="text-lg sm:text-xl font-bold text-slate-900 leading-tight">Atelier de Mots</h1>
+            <div class="flex items-center gap-2 mt-0.5">
+              <span id="sourceBadge" class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
+                <span class="h-1.5 w-1.5 rounded-full bg-slate-400"></span>
+                Загрузка словаря...
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Кнопки управления словарём -->
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btnRefreshRemote" class="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs sm:text-sm font-medium text-indigo-700 hover:bg-indigo-100 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+            Обновить из vocab.xlsx
+          </button>
+
+          <button id="btnDownloadTemplate" class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 transition">
+            <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
+            Скачать шаблон Excel
+          </button>
+
+          <label class="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-2 text-xs sm:text-sm font-medium text-white hover:bg-indigo-700 cursor-pointer shadow-sm transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M16 8l-4-4-4 4M12 4v11"/></svg>
+            Загрузить файл
+            <input id="fileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
+          </label>
+
+          <button id="btnResetProgress" title="Сбросить прогресс" class="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs sm:text-sm font-medium text-rose-700 hover:bg-rose-100 transition">
+            Сброс
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 flex-1 space-y-5">
+
+    <!-- Статистика и прогресс-бар -->
+    <section class="rounded-2xl bg-white p-4 sm:p-5 border border-slate-200/80 shadow-sm space-y-4">
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div class="rounded-xl bg-slate-50 p-3.5 border border-slate-100">
+          <p class="text-xs font-medium text-slate-500">Всего слов</p>
+          <p id="statTotal" class="mt-1 text-2xl font-bold text-slate-900">0</p>
+        </div>
+        <div class="rounded-xl bg-emerald-50/60 p-3.5 border border-emerald-100">
+          <p class="text-xs font-medium text-emerald-700">Выучено</p>
+          <p id="statMastered" class="mt-1 text-2xl font-bold text-emerald-600">0</p>
+        </div>
+        <div class="rounded-xl bg-indigo-50/60 p-3.5 border border-indigo-100">
+          <p class="text-xs font-medium text-indigo-700">На повторение</p>
+          <p id="statDue" class="mt-1 text-2xl font-bold text-indigo-600">0</p>
+        </div>
+        <div class="rounded-xl bg-amber-50/60 p-3.5 border border-amber-100">
+          <p class="text-xs font-medium text-amber-700">Точность ответов</p>
+          <p id="statAccuracy" class="mt-1 text-2xl font-bold text-amber-600">—</p>
+        </div>
+      </div>
+
+      <div>
+        <div class="flex items-center justify-between text-xs text-slate-500 mb-1.5">
+          <span>Общий прогресс освоения</span>
+          <span id="progressPercent" class="font-semibold text-slate-700">0%</span>
+        </div>
+        <div class="h-2.5 w-full rounded-full bg-slate-100 overflow-hidden">
+          <div id="progressBar" class="h-full rounded-full bg-gradient-to-r from-indigo-500 to-emerald-500 transition-all duration-500" style="width: 0%"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Панель фильтров и выбора режима -->
+    <section class="rounded-2xl bg-white p-4 border border-slate-200/80 shadow-sm flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div class="flex flex-wrap items-center gap-3">
+        <div>
+          <label for="topicFilter" class="block text-[11px] font-medium uppercase tracking-wide text-slate-400 mb-1">Тема</label>
+          <select id="topicFilter" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="all">Все темы</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="levelFilter" class="block text-[11px] font-medium uppercase tracking-wide text-slate-400 mb-1">Уровень</label>
+          <select id="levelFilter" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="all">Все уровни</option>
+          </select>
+        </div>
+
+        <label class="inline-flex items-center gap-2 mt-4 sm:mt-5 text-sm text-slate-700 cursor-pointer select-none">
+          <input id="dueOnlyToggle" type="checkbox" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 h-4 w-4" />
+          Только на повторение
+        </label>
+      </div>
+
+      <!-- Переключатель режимов -->
+      <div class="inline-flex rounded-xl bg-slate-100 p-1 self-start lg:self-auto" role="tablist">
+        <button data-mode="flashcards" class="mode-btn rounded-lg px-3.5 py-2 text-xs sm:text-sm font-medium transition">Карточки</button>
+        <button data-mode="quiz" class="mode-btn rounded-lg px-3.5 py-2 text-xs sm:text-sm font-medium transition">Тест</button>
+        <button data-mode="write" class="mode-btn rounded-lg px-3.5 py-2 text-xs sm:text-sm font-medium transition">Письмо</button>
+      </div>
+    </section>
+
+    <!-- Рабочая область тренажёра -->
+    <section id="trainerArea" class="min-h-[390px]">
+      <!-- Контент рендерится динамически -->
+    </section>
+
+    <!-- Подсказка по формату Excel и горячим клавишам -->
+    <details class="rounded-2xl bg-white border border-slate-200/80 shadow-sm overflow-hidden">
+      <summary class="px-5 py-3.5 text-sm font-medium text-slate-700 cursor-pointer hover:bg-slate-50 select-none">
+        Как обновлять словарь на GitHub Pages и горячие клавиши
+      </summary>
+      <div class="px-5 pb-5 pt-3 text-xs sm:text-sm text-slate-600 space-y-3 border-t border-slate-100">
+        <ul class="list-disc pl-5 space-y-1.5">
+          <li>Положите файл <b>vocab.xlsx</b> рядом с <b>index.html</b> в вашем репозитории GitHub. Страница автоматически подгрузит его при открытии.</li>
+          <li>Личный прогресс хранится в <code>localStorage</code> строго по колонке <b>id</b> — добавление новых слов или исправление переводов не сбрасывает выученные карточки.</li>
+          <li>Колонки таблицы: <code class="bg-slate-100 px-1.5 py-0.5 rounded text-xs">id, topic, level, fr, article, pos, gender, ru, ipa, register, collocations, example_fr, example_ru, notes</code>.</li>
+          <li>Несколько переводов в <b>ru</b> разделяйте точкой с запятой <code>;</code>, а коллокации — вертикальной чертой <code>|</code>.</li>
+          <li><b>Горячие клавиши в режиме «Карточки»:</b> <code>Пробел</code> — перевернуть, <code>←</code> / <code>→</code> — листать, <code>1</code> — Не знаю, <code>2</code> — Знаю.</li>
+        </ul>
+      </div>
+    </details>
+  </main>
+
+  <footer class="py-6 text-center text-xs text-slate-400">
+    Atelier de Mots • Личный прогресс сохраняется локально в браузере (localStorage).
+  </footer>
+
+  <script>
+    // =========================================================================
+    // 1. ВСТРОЕННЫЙ СЛОВАРЬ (30 слов: fr-101 — fr-130)
+    // =========================================================================
+    const BUILTIN_WORDS = [
+      {
+        id: 'fr-101',
+        topic: 'description',
+        level: 'B1',
+        fr: 'permettre à qn de f. qch',
+        article: '',
+        pos: 'verb',
+        gender: '',
+        ru: ['разрешать', 'позволять'],
+        ipa: 'pɛʁ.mɛtʁ',
+        register: 'neutral',
+        collocations: ['permettre à qn de faire', 'se permettre de'],
+        example_fr: "Mon père me permet d'utiliser sa voiture. / Ce billet permet d'entrer au musée.",
+        example_ru: 'Папа разрешает мне брать его машину. / Этот билет позволяет войти в музей.',
+        notes: 'Управление: à + кто, de + инфинитив'
+      },
+      {
+        id: 'fr-102',
+        topic: 'description',
+        level: 'B1',
+        fr: 'trait',
+        article: 'le',
+        pos: 'noun',
+        gender: 'm',
+        ru: ['черта (характера)', 'черта лица'],
+        ipa: 'tʁɛ',
+        register: 'neutral',
+        collocations: ['trait de caractère', 'un trait fin'],
+        example_fr: 'La patience est un beau trait de caractère. / Elle a les traits fins.',
+        example_ru: 'Терпение — прекрасная черта характера. / У неё тонкие черты лица.',
+        notes: 'В блокноте: le trait — черта (характера)'
+      },
+      {
+        id: 'fr-103',
+        topic: 'description',
+        level: 'B1',
+        fr: 'ressembler à qn',
+        article: '',
+        pos: 'verb',
+        gender: '',
+        ru: ['быть похожим на кого-нибудь'],
+        ipa: 'ʁə.sɑ̃.ble',
+        register: 'neutral',
+        collocations: ['ressembler à son père', 'se ressembler'],
+        example_fr: 'Tu ressembles beaucoup à ton frère. / Ce dessin ressemble à un chat.',
+        example_ru: 'Ты очень похож на своего брата. / Этот рисунок похож на кота.',
+        notes: 'Управление: предлог à'
+      },
+      {
+        id: 'fr-104',
+        topic: 'description',
+        level: 'B1',
+        fr: 'par-dessus tout',
+        article: '',
+        pos: 'adv',
+        gender: '',
+        ru: ['больше всего'],
+        ipa: 'paʁ.də.sy.tu',
+        register: 'courant',
+        collocations: ['aimer par-dessus tout', 'détester par-dessus tout'],
+        example_fr: 'Il déteste le mensonge par-dessus tout. / Elle aime voyager par-dessus tout.',
+        example_ru: 'Больше всего он ненавидит ложь. / Больше всего она любит путешествовать.',
+        notes: 'Наречное выражение'
+      },
+      {
+        id: 'fr-105',
+        topic: 'description',
+        level: 'B1',
+        fr: 'don',
+        article: 'le',
+        pos: 'noun',
+        gender: 'm',
+        ru: ['дар (природы)', 'талант'],
+        ipa: 'dɔ̃',
+        register: 'neutral',
+        collocations: ['avoir un don', 'un don naturel'],
+        example_fr: 'Il a un vrai don pour le dessin. / La musique est un don chez eux.',
+        example_ru: 'У него настоящий дар к рисованию. / Музыка у них врождённый дар.',
+        notes: 'В блокноте: le don — дар (природы)'
+      },
+      {
+        id: 'fr-106',
+        topic: 'description',
+        level: 'B1',
+        fr: 'front',
+        article: 'le',
+        pos: 'noun',
+        gender: 'm',
+        ru: ['лоб'],
+        ipa: 'fʁɔ̃',
+        register: 'neutral',
+        collocations: ['un front haut', 'lever le front'],
+        example_fr: 'Il a posé la main sur son front. / Elle a le front chaud.',
+        example_ru: 'Он положил руку ей на лоб. / У неё горячий лоб.',
+        notes: ''
+      },
+      {
+        id: 'fr-107',
+        topic: 'description',
+        level: 'B1',
+        fr: 'environ de',
+        article: '',
+        pos: 'adv',
+        gender: '',
+        ru: ['приблизительно', 'около'],
+        ipa: 'ɑ̃.vi.ʁɔ̃',
+        register: 'neutral',
+        collocations: ['environ vingt minutes', 'environ deux kilomètres'],
+        example_fr: 'Il habite à environ deux kilomètres. / Nous sommes restés environ une heure.',
+        example_ru: 'Он живёт примерно в двух километрах. / Мы оставались около часа.',
+        notes: 'Чаще употребляется без de: environ + число'
+      },
+      {
+        id: 'fr-108',
+        topic: 'description',
+        level: 'B1',
+        fr: 'attirant / -e',
+        article: '',
+        pos: 'adj',
+        gender: '',
+        ru: ['привлекательный', 'привлекательная'],
+        ipa: 'a.ti.ʁɑ̃',
+        register: 'neutral',
+        collocations: ['très attirant', 'un regard attirant'],
+        example_fr: "C'est un métier très attirant. / Il a un regard attirant.",
+        example_ru: 'Это очень привлекательная профессия. / У него притягательный взгляд.',
+        notes: ''
+      },
+      {
+        id: 'fr-109',
+        topic: 'description',
+        level: 'B1',
+        fr: 'ravissant / -e',
+        article: '',
+        pos: 'adj',
+        gender: '',
+        ru: ['очаровательный', 'очаровательная'],
+        ipa: 'ʁa.vi.sɑ̃',
+        register: 'courant',
+        collocations: ['une robe ravissante', 'un sourire ravissant'],
+        example_fr: "Quel jardin ravissant ! / C'est une ravissante petite fille.",
+        example_ru: 'Какой очаровательный сад! / Это очаровательная маленькая девочка.',
+        notes: ''
+      },
+      {
+        id: 'fr-110',
+        topic: 'description',
+        level: 'B1',
+        fr: 'teint',
+        article: 'le',
+        pos: 'noun',
+        gender: 'm',
+        ru: ['цвет лица'],
+        ipa: 'tɛ̃',
+        register: 'neutral',
+        collocations: ['un teint clair', 'un teint pâle'],
+        example_fr: "Le froid lui donne un teint rose. / Il a le teint fatigué aujourd'hui.",
+        example_ru: 'От холода у неё розовый цвет лица. / У него сегодня уставший цвет лица.',
+        notes: ''
+      },
+      {
+        id: 'fr-111',
+        topic: 'description',
+        level: 'B1',
+        fr: 'rebelle',
+        article: '',
+        pos: 'adj',
+        gender: '',
+        ru: ['непослушный', 'непослушная'],
+        ipa: 'ʁə.bɛl',
+        register: 'neutral',
+        collocations: ['des cheveux rebelles', 'esprit rebelle'],
+        example_fr: "C'est un adolescent un peu rebelle. / Une mèche rebelle tombe sur son front.",
+        example_ru: 'Это немного непослушный подросток. / Непослушная прядь падает ему на лоб.',
+        notes: 'Форма для м. и ж. рода совпадает'
+      },
+      {
+        id: 'fr-112',
+        topic: 'description',
+        level: 'B1',
+        fr: 'raie',
+        article: 'la',
+        pos: 'noun',
+        gender: 'f',
+        ru: ['пробор (на волосах)'],
+        ipa: 'ʁɛ',
+        register: 'neutral',
+        collocations: ['une raie au milieu', 'une raie sur le côté'],
+        example_fr: 'Elle porte une raie au milieu. / Il a fait une raie sur le côté.',
+        example_ru: 'Она носит пробор посередине. / Он сделал пробор набок.',
+        notes: ''
+      },
+      {
+        id: 'fr-113',
+        topic: 'description',
+        level: 'B1',
+        fr: 'retroussé / -e',
+        article: '',
+        pos: 'adj',
+        gender: '',
+        ru: ['вздёрнутый', 'вздёрнутая'],
+        ipa: 'ʁə.tʁu.se',
+        register: 'neutral',
+        collocations: ['un nez retroussé', 'des manches retroussées'],
+        example_fr: 'Elle a un petit nez retroussé. / Il parle avec les manches retroussées.',
+        example_ru: 'У неё маленький вздёрнутый носик. / Он говорит с закатанными рукавами.',
+        notes: ''
+      },
+      {
+        id: 'fr-114',
+        topic: 'description',
+        level: 'B1',
+        fr: 'en amande',
+        article: '',
+        pos: 'adj',
+        gender: '',
+        ru: ['миндалевидные (о глазах)'],
+        ipa: 'ɑ̃.n‿a.mɑ̃d',
+        register: 'neutral',
+        collocations: ['des yeux en amande'],
+        example_fr: 'Elle a de beaux yeux en amande. / Ses yeux en amande sont très expressifs.',
+        example_ru: 'У неё красивые миндалевидные глаза. / Её миндалевидные глаза очень выразительны.',
+        notes: 'Неизменяемое выражение'
+      },
+      {
+        id: 'fr-115',
+        topic: 'description',
+        level: 'B1',
+        fr: 'expressif / -ve',
+        article: '',
+        pos: 'adj',
+        gender: '',
+        ru: ['выразительный', 'выразительная'],
+        ipa: 'ɛk.spʁɛ.sif',
+        register: 'neutral',
+        collocations: ['un regard expressif', 'un visage expressif'],
+        example_fr: 'Il a un visage très expressif. / Sa voix est douce et expressive.',
+        example_ru: 'У него очень выразительное лицо. / Её голос мягкий и выразительный.',
+        notes: ''
+      },
+      {
+        id: 'fr-116',
+        topic: 'description',
+        level: 'B1',
+        fr: 'large',
+        article: '',
+        pos: 'adj',
+        gender: '',
+        ru: ['широкий', 'широкая'],
+        ipa: 'laʁʒ',
+        register: 'neutral',
+        collocations: ['des épaules larges', 'un large sourire'],
+        example_fr: 'Il a de larges épaules. / Elle nous a accueillis avec un large sourire.',
+        example_ru: 'У него широкие плечи. / Она встретила нас широкой улыбкой.',
+        notes: 'Форма для м. и ж. рода совпадает'
+      },
+      {
+        id: 'fr-117',
+        topic: 'description',
+        level: 'B1',
+        fr: 'sourcils courbés',
+        article: 'des',
+        pos: 'noun',
+        gender: 'm',
+        ru: ['дугообразные брови'],
+        ipa: 'suʁ.si kuʁ.be',
+        register: 'neutral',
+        collocations: ['avoir les sourcils courbés'],
+        example_fr: 'Elle a des sourcils courbés et fins. / Ses sourcils courbés lui donnent un air étonné.',
+        example_ru: 'У неё дугообразные тонкие брови. / Её дугообразные брови придают ей удивлённый вид.',
+        notes: 'Мн. ч. (ед. ч.: un sourcil — м. род)'
+      },
+      {
+        id: 'fr-118',
+        topic: 'description',
+        level: 'B1',
+        fr: 'agréable',
+        article: '',
+        pos: 'adj',
+        gender: '',
+        ru: ['приятный', 'приятная'],
+        ipa: 'a.ɡʁe.abl',
+        register: 'neutral',
+        collocations: ['une personne agréable', 'un moment agréable'],
+        example_fr: "C'est une fille très agréable. / Nous avons passé une soirée agréable.",
+        example_ru: 'Это очень приятная девушка. / Мы провели приятный вечер.',
+        notes: ''
+      },
+      {
+        id: 'fr-119',
+        topic: 'description',
+        level: 'B1',
+        fr: 'séduisant / -e',
+        article: '',
+        pos: 'adj',
+        gender: '',
+        ru: ['привлекательный', 'соблазнительный'],
+        ipa: 'se.dɥi.zɑ̃',
+        register: 'courant',
+        collocations: ['un sourire séduisant', 'une idée séduisante'],
+        example_fr: 'Elle a un charme séduisant. / Cette proposition est très séduisante.',
+        example_ru: 'У неё пленительное обаяние. / Это предложение очень заманчивое.',
+        notes: ''
+      },
+      {
+        id: 'fr-120',
+        topic: 'description',
+        level: 'B1',
+        fr: 'lisses',
+        article: '',
+        pos: 'adj',
+        gender: '',
+        ru: ['гладкие', 'блестящие, шелковистые (о волосах)'],
+        ipa: 'lis',
+        register: 'neutral',
+        collocations: ['des cheveux lisses', 'une peau lisse'],
+        example_fr: 'Elle a des cheveux longs et lisses. / Après le soin, ses cheveux sont doux et lisses.',
+        example_ru: 'У неё длинные и гладкие волосы. / После ухода её волосы мягкие и гладкие.',
+        notes: 'Основное значение: гладкий/прямой. Блестящие — brillants, шелковистые — soyeux.'
+      },
+      {
+        id: 'fr-121',
+        topic: 'general',
+        level: 'B1',
+        fr: 'partout',
+        article: '',
+        pos: 'adv',
+        gender: '',
+        ru: ['везде', 'повсюду'],
+        ipa: 'paʁ.tu',
+        register: 'neutral',
+        collocations: ['un peu partout', 'partout dans la ville'],
+        example_fr: "Il y a des fleurs partout. / Je t'ai cherché partout !",
+        example_ru: 'Везде цветы. / Я искала тебя повсюду!',
+        notes: ''
+      },
+      {
+        id: 'fr-122',
+        topic: 'actions',
+        level: 'B1',
+        fr: 'remplacer',
+        article: '',
+        pos: 'verb',
+        gender: '',
+        ru: ['заменять'],
+        ipa: 'ʁɑ̃.pla.se',
+        register: 'neutral',
+        collocations: ['remplacer qn par qn', 'remplacer un mot'],
+        example_fr: 'Tu peux remplacer le sucre par du miel. / Qui va remplacer le professeur ?',
+        example_ru: 'Можешь заменить сахар мёдом. / Кто заменит учителя?',
+        notes: ''
+      },
+      {
+        id: 'fr-123',
+        topic: 'actions',
+        level: 'B1',
+        fr: 'lancer',
+        article: '',
+        pos: 'verb',
+        gender: '',
+        ru: ['бросать', 'запускать'],
+        ipa: 'lɑ̃.se',
+        register: 'neutral',
+        collocations: ['lancer une balle', 'lancer un projet'],
+        example_fr: 'Il a lancé la balle très loin. / Ils vont lancer un nouveau site.',
+        example_ru: 'Он бросил мяч очень далеко. / Они собираются запустить новый сайт.',
+        notes: ''
+      },
+      {
+        id: 'fr-124',
+        topic: 'movement',
+        level: 'B1',
+        fr: 'caillou',
+        article: 'un',
+        pos: 'noun',
+        gender: 'm',
+        ru: ['камень', 'камешек'],
+        ipa: 'ka.ju',
+        register: 'neutral',
+        collocations: ['jeter un caillou', 'un petit caillou'],
+        example_fr: "Il a un caillou dans sa chaussure. / Les enfants lancent des cailloux dans l'eau.",
+        example_ru: 'У него камешек в ботинке. / Дети бросают камешки в воду.',
+        notes: 'Мн. ч.: des cailloux (с -x)'
+      },
+      {
+        id: 'fr-125',
+        topic: 'actions',
+        level: 'B1',
+        fr: 'annoncer',
+        article: '',
+        pos: 'verb',
+        gender: '',
+        ru: ['объявлять', 'сообщать'],
+        ipa: 'a.nɔ̃.se',
+        register: 'neutral',
+        collocations: ['annoncer une nouvelle', 'annoncer la pluie'],
+        example_fr: 'Elle va annoncer son départ demain. / La météo annonce du soleil.',
+        example_ru: 'Она объявит о своём отъезде завтра. / Прогноз обещает солнце.',
+        notes: ''
+      },
+      {
+        id: 'fr-126',
+        topic: 'movement',
+        level: 'B1',
+        fr: 'avancer',
+        article: '',
+        pos: 'verb',
+        gender: '',
+        ru: ['продвигаться', 'двигаться'],
+        ipa: 'a.vɑ̃.se',
+        register: 'neutral',
+        collocations: ['avancer vite', 'avancer vers la porte'],
+        example_fr: "Le projet avance bien. / Avancez d'un pas, s'il vous plaît.",
+        example_ru: 'Проект хорошо продвигается. / Сделайте шаг вперёд, пожалуйста.',
+        notes: ''
+      },
+      {
+        id: 'fr-127',
+        topic: 'movement',
+        level: 'B1',
+        fr: 'avancer du même pas',
+        article: '',
+        pos: 'verb',
+        gender: '',
+        ru: ['двигаться одним шагом', 'в одном ритме'],
+        ipa: 'a.vɑ̃.se dy mɛm pa',
+        register: 'courant',
+        collocations: ['marcher / avancer du même pas'],
+        example_fr: 'Nous devons avancer du même pas. / Ils marchent du même pas vers la gare.',
+        example_ru: 'Нам нужно двигаться в одном ритме. / Они идут в ногу к вокзалу.',
+        notes: 'Устойчивое выражение'
+      },
+      {
+        id: 'fr-128',
+        topic: 'movement',
+        level: 'B1',
+        fr: 'se déplacer',
+        article: '',
+        pos: 'verb',
+        gender: '',
+        ru: ['передвигать', 'перемещаться'],
+        ipa: 'sə de.pla.se',
+        register: 'neutral',
+        collocations: ['déplacer une chaise', 'se déplacer à vélo'],
+        example_fr: 'Aide-moi à déplacer cette table. / Je me déplace souvent en bus.',
+        example_ru: 'Помоги мне передвинуть этот стол. / Я часто передвигаюсь на автобусе.',
+        notes: 'Переходный глагол: déplacer qch (передвигать что-то)'
+      },
+      {
+        id: 'fr-129',
+        topic: 'movement',
+        level: 'B1',
+        fr: "changer d'appartement",
+        article: '',
+        pos: 'verb',
+        gender: '',
+        ru: ['переезжать', 'менять квартиру'],
+        ipa: 'ʃɑ̃.ʒe da.paʁ.tə.mɑ̃',
+        register: 'neutral',
+        collocations: ["devoir changer d'appartement"],
+        example_fr: "Ils vont changer d'appartement en été. / Nous avons changé d'appartement l'an dernier.",
+        example_ru: 'Они переедут в другую квартиру летом. / Мы переехали в прошлом году.',
+        notes: ''
+      },
+      {
+        id: 'fr-130',
+        topic: 'emotions',
+        level: 'B1',
+        fr: 'se décourager',
+        article: '',
+        pos: 'verb',
+        gender: '',
+        ru: ['сдаваться', 'терять мужество'],
+        ipa: 'sə de.ku.ʁa.ʒe',
+        register: 'neutral',
+        collocations: ['ne pas se décourager'],
+        example_fr: 'Ne te décourage pas, tu vas réussir ! / Il se décourage trop vite.',
+        example_ru: 'Не сдавайся, у тебя получится! / Он слишком быстро теряет уверенность.',
+        notes: 'Синоним: abandonner (бросать, сдаваться)'
+      }
+    ];
+
+    // =========================================================================
+    // 2. СОСТОЯНИЕ И LOCALSTORAGE (прогресс строго по id слова)
+    // =========================================================================
+    const STORAGE_WORDS_KEY = 'atelier_mots_custom_words_v1';
+    const STORAGE_PROGRESS_KEY = 'atelier_mots_progress_v1';
+
+    const state = {
+      words: [],
+      sourceLabel: 'Встроенный словарь',
+      sourceType: 'builtin', // 'remote' | 'local' | 'builtin'
+      progress: {}, // { [wordId]: { known: boolean, errors: number, streak: number, lastReviewed: number, correct: number } }
+      mode: 'flashcards', // 'flashcards' | 'quiz' | 'write'
+      topic: 'all',
+      level: 'all',
+      dueOnly: false,
+      currentIndex: 0,
+      currentPool: [],
+      isFlipped: false,
+      quizAnswered: false,
+      writeChecked: false
+    };
+
+    function loadProgress() {
+      try {
+        const raw = localStorage.getItem(STORAGE_PROGRESS_KEY);
+        state.progress = raw ? JSON.parse(raw) : {};
+      } catch (e) {
+        state.progress = {};
+      }
+    }
+
+    function saveProgress() {
+      try {
+        localStorage.setItem(STORAGE_PROGRESS_KEY, JSON.stringify(state.progress));
+      } catch (e) {
+        console.warn('Не удалось сохранить прогресс:', e);
+      }
+    }
+
+    function getWordProgress(id) {
+      if (!state.progress[id]) {
+        state.progress[id] = {
+          known: false,
+          correct: 0,
+          errors: 0,
+          streak: 0,
+          lastReviewed: 0
+        };
+      }
+      return state.progress[id];
+    }
+
+    function recordAnswer(wordId, isCorrect) {
+      const p = getWordProgress(wordId);
+      p.lastReviewed = Date.now();
+      if (isCorrect) {
+        p.known = true;
+        p.correct += 1;
+        p.streak += 1;
+      } else {
+        p.known = false;
+        p.errors += 1;
+        p.streak = 0;
+      }
+      saveProgress();
+      updateStats();
+    }
+
+    function setSourceBadge(text, type) {
+      state.sourceLabel = text;
+      state.sourceType = type;
+      const el = document.getElementById('sourceBadge');
+      const dotColor = type === 'remote'
+        ? 'bg-emerald-500'
+        : type === 'local'
+          ? 'bg-indigo-500'
+          : 'bg-amber-500';
+      const bgColor = type === 'remote'
+        ? 'bg-emerald-50 text-emerald-700'
+        : type === 'local'
+          ? 'bg-indigo-50 text-indigo-700'
+          : 'bg-amber-50 text-amber-800';
+
+      el.className = `inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${bgColor}`;
+      el.innerHTML = `<span class="h-1.5 w-1.5 rounded-full ${dotColor}"></span>${escapeHtml(text)}`;
+    }
+
+    // =========================================================================
+    // 3. ПАРСИНГ EXCEL (.xlsx / .xls / .csv) И АВТОЗАГРУЗКА ./vocab.xlsx
+    // =========================================================================
+    function parseWorkbookArrayBuffer(arrayBuffer) {
+      if (typeof XLSX === 'undefined') {
+        throw new Error('Библиотека SheetJS не загрузилась');
+      }
+      const data = new Uint8Array(arrayBuffer);
+      const workbook = XLSX.read(data, { type: 'array' });
+      const firstSheetName = workbook.SheetNames[0];
+      const sheet = workbook.Sheets[firstSheetName];
+      const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+
+      if (!rows.length) {
+        throw new Error('Файл пуст или не содержит строк данных');
+      }
+
+      const parsed = rows
+        .map((row, idx) => {
+          const fr = String(row.fr || '').trim();
+          const ruRaw = String(row.ru || '').trim();
+          if (!fr || !ruRaw) return null;
+
+          return {
+            id: String(row.id || `word-${idx + 1}`).trim(),
+            topic: String(row.topic || 'general').trim(),
+            level: String(row.level || 'B1').trim(),
+            fr,
+            article: String(row.article || '').trim(),
+            pos: String(row.pos || '').trim(),
+            gender: String(row.gender || '').trim(),
+            ru: ruRaw.split(';').map(s => s.trim()).filter(Boolean),
+            ipa: String(row.ipa || '').trim(),
+            register: String(row.register || '').trim(),
+            collocations: String(row.collocations || '')
+              .split('|')
+              .map(s => s.trim())
+              .filter(Boolean),
+            example_fr: String(row.example_fr || '').trim(),
+            example_ru: String(row.example_ru || '').trim(),
+            notes: String(row.notes || '').trim()
+          };
+        })
+        .filter(Boolean);
+
+      if (!parsed.length) {
+        throw new Error('Не найдено строк с заполненными колонками fr и ru');
+      }
+
+      return parsed;
+    }
+
+    async function fetchRemoteVocab(showNotification = false) {
+      try {
+        const res = await fetch('./vocab.xlsx?t=' + Date.now(), { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const buf = await res.arrayBuffer();
+        const words = parseWorkbookArrayBuffer(buf);
+        state.words = words;
+        localStorage.setItem(STORAGE_WORDS_KEY, JSON.stringify(words));
+        setSourceBadge(`Загружено из vocab.xlsx (${words.length} слов)`, 'remote');
+        populateFilters();
+        rebuildPool(true);
+        updateStats();
+        render();
+        if (showNotification) {
+          showToast(`Обновлено из vocab.xlsx: ${words.length} слов`, 'success');
+        }
+      } catch (err) {
+        // Если vocab.xlsx не найден — пробуем ранее загруженный файл из localStorage, иначе встроенные 30 слов
+        try {
+          const cached = localStorage.getItem(STORAGE_WORDS_KEY);
+          const parsedCached = cached ? JSON.parse(cached) : null;
+          if (Array.isArray(parsedCached) && parsedCached.length > 0 && !showNotification) {
+            state.words = parsedCached;
+            setSourceBadge('Локальная копия словаря (vocab.xlsx не найден)', 'local');
+          } else {
+            state.words = [...BUILTIN_WORDS];
+            setSourceBadge('Встроенный словарь (vocab.xlsx не найден)', 'builtin');
+          }
+        } catch (e) {
+          state.words = [...BUILTIN_WORDS];
+          setSourceBadge('Встроенный словарь (vocab.xlsx не найден)', 'builtin');
+        }
+        populateFilters();
+        rebuildPool(true);
+        updateStats();
+        render();
+        if (showNotification) {
+          showToast('Файл vocab.xlsx не найден рядом с index.html. Используется встроенный словарь.', 'info');
+        }
+      }
+    }
+
+    function handleManualFileUpload(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const words = parseWorkbookArrayBuffer(e.target.result);
+          state.words = words;
+          localStorage.setItem(STORAGE_WORDS_KEY, JSON.stringify(words));
+          setSourceBadge(`Загружен файл: ${file.name} (${words.length})`, 'local');
+          populateFilters();
+          rebuildPool(true);
+          updateStats();
+          render();
+          showToast(`Загружено слов: ${words.length}`, 'success');
+        } catch (err) {
+          showToast(err.message || 'Ошибка чтения файла.', 'error');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function downloadExcelTemplate() {
+      if (typeof XLSX === 'undefined') {
+        showToast('Библиотека SheetJS не загрузилась.', 'error');
+        return;
+      }
+
+      const rows = state.words.map(w => ({
+        id: w.id,
+        topic: w.topic,
+        level: w.level,
+        fr: w.fr,
+        article: w.article,
+        pos: w.pos,
+        gender: w.gender,
+        ru: w.ru.join('; '),
+        ipa: w.ipa,
+        register: w.register,
+        collocations: w.collocations.join('|'),
+        example_fr: w.example_fr,
+        example_ru: w.example_ru,
+        notes: w.notes
+      }));
+
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Vocabulary');
+      XLSX.writeFile(wb, 'vocab.xlsx');
+      showToast('Файл vocab.xlsx скачан! Загрузите его в репозиторий рядом с index.html.', 'success');
+    }
+
+    // =========================================================================
+    // 4. ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
+    // =========================================================================
+    let toastTimer = null;
+    function showToast(message, type = 'info') {
+      const el = document.getElementById('toast');
+      el.textContent = message;
+      el.className = 'fixed bottom-5 right-5 z-50 max-w-sm rounded-xl px-4 py-3 text-sm font-medium shadow-xl transition-all duration-300';
+      if (type === 'success') el.classList.add('bg-emerald-700', 'text-white');
+      else if (type === 'error') el.classList.add('bg-rose-700', 'text-white');
+      else el.classList.add('bg-slate-900', 'text-white');
+
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.add('hidden');
+      }, 3400);
+    }
+
+    function openConfirmModal(title, text, onConfirm) {
+      const modal = document.getElementById('confirmModal');
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmText').textContent = text;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+
+      const okBtn = document.getElementById('confirmOk');
+      const cancelBtn = document.getElementById('confirmCancel');
+      const cleanup = () => {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        okBtn.onclick = null;
+        cancelBtn.onclick = null;
+      };
+      okBtn.onclick = () => { cleanup(); onConfirm(); };
+      cancelBtn.onclick = cleanup;
+    }
+
+    function speakFrench(text) {
+      if (!('speechSynthesis' in window)) {
+        showToast('Ваш браузер не поддерживает озвучку.', 'error');
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'fr-FR';
+      utter.rate = 0.92;
+      window.speechSynthesis.speak(utter);
+    }
+
+    function normalizeText(str) {
+      return (str || '')
+        .toString()
+        .trim()
+        .toLowerCase()
+        .replace(/[’']/g, "'")
+        .replace(/\s+/g, ' ');
+    }
+
+    function stripDiacritics(str) {
+      return normalizeText(str)
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/œ/g, 'oe');
+    }
+
+    function escapeHtml(str) {
+      return (str || '')
+        .toString()
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function shuffle(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    // =========================================================================
+    // 5. ФИЛЬТРЫ И СТАТИСТИКА
+    // =========================================================================
+    function populateFilters() {
+      const topicSelect = document.getElementById('topicFilter');
+      const levelSelect = document.getElementById('levelFilter');
+
+      const topics = [...new Set(state.words.map(w => w.topic).filter(Boolean))].sort();
+      const levels = [...new Set(state.words.map(w => w.level).filter(Boolean))].sort();
+
+      topicSelect.innerHTML = '<option value="all">Все темы</option>' +
+        topics.map(t => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('');
+
+      levelSelect.innerHTML = '<option value="all">Все уровни</option>' +
+        levels.map(l => `<option value="${escapeHtml(l)}">${escapeHtml(l)}</option>`).join('');
+
+      topicSelect.value = topics.includes(state.topic) ? state.topic : 'all';
+      levelSelect.value = levels.includes(state.level) ? state.level : 'all';
+      state.topic = topicSelect.value;
+      state.level = levelSelect.value;
+    }
+
+    function rebuildPool(resetIndex = true) {
+      state.currentPool = state.words.filter(w => {
+        if (state.topic !== 'all' && w.topic !== state.topic) return false;
+        if (state.level !== 'all' && w.level !== state.level) return false;
+        if (state.dueOnly && getWordProgress(w.id).known) return false;
+        return true;
+      });
+      if (resetIndex) state.currentIndex = 0;
+      else if (state.currentIndex >= state.currentPool.length) state.currentIndex = 0;
+    }
+
+    function updateStats() {
+      const total = state.words.length;
+      let mastered = 0;
+      let totalCorrect = 0;
+      let totalErrors = 0;
+
+      state.words.forEach(w => {
+        const p = getWordProgress(w.id);
+        if (p.known) mastered += 1;
+        totalCorrect += p.correct;
+        totalErrors += p.errors;
+      });
+
+      const due = Math.max(0, total - mastered);
+      const attempts = totalCorrect + totalErrors;
+      const accuracy = attempts > 0 ? Math.round((totalCorrect / attempts) * 100) + '%' : '—';
+      const pct = total > 0 ? Math.round((mastered / total) * 100) : 0;
+
+      document.getElementById('statTotal').textContent = total;
+      document.getElementById('statMastered').textContent = mastered;
+      document.getElementById('statDue').textContent = due;
+      document.getElementById('statAccuracy').textContent = accuracy;
+      document.getElementById('progressPercent').textContent = `${pct}%`;
+      document.getElementById('progressBar').style.width = `${pct}%`;
+    }
+
+    function updateModeButtons() {
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        const active = btn.dataset.mode === state.mode;
+        btn.className = 'mode-btn rounded-lg px-3.5 py-2 text-xs sm:text-sm font-medium transition ' +
+          (active ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900');
+      });
+    }
+
+    // =========================================================================
+    // 6. РЕНДЕР РЕЖИМОВ
+    // =========================================================================
+    function render() {
+      updateModeButtons();
+      const container = document.getElementById('trainerArea');
+
+      if (!state.currentPool.length) {
+        container.innerHTML = `
+          <div class="rounded-2xl bg-white border border-slate-200 p-10 text-center shadow-sm">
+            <p class="text-lg font-semibold text-slate-800">Нет слов для отображения</p>
+            <p class="mt-2 text-sm text-slate-500">Отличный результат или слишком строгие фильтры — попробуйте отключить «Только на повторение».</p>
+          </div>
+        `;
+        return;
+      }
+
+      const word = state.currentPool[state.currentIndex];
+      if (state.mode === 'flashcards') renderFlashcard(container, word);
+      else if (state.mode === 'quiz') renderQuiz(container, word);
+      else if (state.mode === 'write') renderWrite(container, word);
+    }
+
+    function renderMetaBadges(word) {
+      const p = getWordProgress(word.id);
+      const badges = [];
+      if (word.topic) badges.push(`<span class="rounded-full bg-indigo-50 text-indigo-700 px-2.5 py-0.5 text-xs font-medium">${escapeHtml(word.topic)}</span>`);
+      if (word.level) badges.push(`<span class="rounded-full bg-slate-100 text-slate-700 px-2.5 py-0.5 text-xs font-medium">${escapeHtml(word.level)}</span>`);
+      if (word.pos) badges.push(`<span class="rounded-full bg-amber-50 text-amber-700 px-2.5 py-0.5 text-xs font-medium">${escapeHtml(word.pos)}</span>`);
+      if (p.known) badges.push(`<span class="rounded-full bg-emerald-50 text-emerald-700 px-2.5 py-0.5 text-xs font-medium">✓ выучено</span>`);
+      return badges.join('');
+    }
+
+    function nextCard() {
+      state.isFlipped = false;
+      state.quizAnswered = false;
+      state.writeChecked = false;
+      if (state.dueOnly) {
+        rebuildPool(false);
+        if (!state.currentPool.length) {
+          render();
+          return;
+        }
+      } else {
+        state.currentIndex = (state.currentIndex + 1) % state.currentPool.length;
+      }
+      render();
+    }
+
+    function prevCard() {
+      state.isFlipped = false;
+      state.quizAnswered = false;
+      state.writeChecked = false;
+      state.currentIndex = (state.currentIndex - 1 + state.currentPool.length) % state.currentPool.length;
+      render();
+    }
+
+    function renderProgressHeader() {
+      return `
+        <div class="flex items-center justify-between mb-3 text-xs sm:text-sm text-slate-500">
+          <span>Карточка <strong class="text-slate-800">${state.currentIndex + 1}</strong> из <strong class="text-slate-800">${state.currentPool.length}</strong></span>
+          <div class="flex items-center gap-2">
+            <button id="btnPrev" class="rounded-lg border border-slate-200 bg-white px-3 py-1 hover:bg-slate-50 text-slate-700">←</button>
+            <button id="btnNext" class="rounded-lg border border-slate-200 bg-white px-3 py-1 hover:bg-slate-50 text-slate-700">→</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function bindNavButtons() {
+      const prev = document.getElementById('btnPrev');
+      const next = document.getElementById('btnNext');
+      if (prev) prev.onclick = prevCard;
+      if (next) next.onclick = nextCard;
+    }
+
+    // --- Режим 1: Карточки ---
+    function renderFlashcard(container, word) {
+      const genderLabel = word.gender === 'm' ? 'мужской род (m)' : word.gender === 'f' ? 'женский род (f)' : '';
+      const displayFr = word.article ? `${word.article} ${word.fr}` : word.fr;
+
+      container.innerHTML = `
+        ${renderProgressHeader()}
+        <div class="perspective">
+          <div id="flipCard" class="flip-card-inner cursor-pointer ${state.isFlipped ? 'is-flipped' : ''}">
+            <div class="flip-face rounded-2xl bg-white border border-slate-200 shadow-sm p-6 sm:p-8 justify-between">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap gap-1.5">${renderMetaBadges(word)}</div>
+                <button type="button" id="btnSpeakFront" class="inline-flex items-center gap-1 rounded-xl bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 px-3 py-1.5 text-xs font-medium text-slate-700 transition">
+                  🔊 Слушать
+                </button>
+              </div>
+
+              <div class="text-center my-8">
+                <p class="text-3xl sm:text-5xl font-bold text-slate-900 tracking-tight break-words">${escapeHtml(displayFr)}</p>
+                ${genderLabel ? `<p class="mt-2.5 text-sm text-indigo-600 font-medium">${escapeHtml(genderLabel)}</p>` : ''}
+                ${word.ipa ? `<p class="mt-1.5 text-sm text-slate-400 font-mono">[${escapeHtml(word.ipa)}]</p>` : ''}
+              </div>
+
+              <p class="text-center text-xs text-slate-400">Нажмите на карточку или Пробел, чтобы перевернуть</p>
+            </div>
+
+            <div class="flip-face flip-face-back rounded-2xl bg-white border border-indigo-200 shadow-sm p-6 sm:p-8 justify-between overflow-y-auto">
+              <div class="space-y-4">
+                <div class="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
+                  <div>
+                    <p class="text-xs font-medium text-slate-400 uppercase tracking-wide">Перевод</p>
+                    <p class="text-2xl sm:text-3xl font-bold text-indigo-700 mt-0.5">${escapeHtml(word.ru.join(', '))}</p>
+                  </div>
+                  <button type="button" id="btnSpeakExample" class="shrink-0 inline-flex items-center gap-1 rounded-xl bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 text-xs font-medium text-indigo-700 transition">
+                    🔊 Пример
+                  </button>
+                </div>
+
+                ${word.collocations.length ? `
+                  <div>
+                    <p class="text-xs font-medium text-slate-400 uppercase tracking-wide mb-1.5">Коллокации</p>
+                    <div class="flex flex-wrap gap-1.5">
+                      ${word.collocations.map(c => `<span class="rounded-lg bg-slate-100 px-2.5 py-1 text-xs sm:text-sm text-slate-700">${escapeHtml(c)}</span>`).join('')}
+                    </div>
+                  </div>
+                ` : ''}
+
+                ${word.example_fr ? `
+                  <div class="rounded-xl bg-slate-50 p-3.5 border border-slate-100">
+                    <p class="text-sm sm:text-base font-medium text-slate-900">${escapeHtml(word.example_fr)}</p>
+                    <p class="text-xs sm:text-sm text-slate-500 mt-1">${escapeHtml(word.example_ru)}</p>
+                  </div>
+                ` : ''}
+
+                ${word.notes ? `<p class="text-xs text-slate-500 italic">💡 ${escapeHtml(word.notes)}</p>` : ''}
+              </div>
+
+              <p class="text-center text-xs text-slate-400 mt-4">Клавиши: 1 — Не знаю • 2 — Знаю</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-5 grid grid-cols-2 gap-3 sm:gap-4 max-w-md mx-auto">
+          <button id="btnDontKnow" class="rounded-xl border border-rose-200 bg-rose-50 py-3 text-sm font-semibold text-rose-700 hover:bg-rose-100 transition">
+            Не знаю (1)
+          </button>
+          <button id="btnKnow" class="rounded-xl bg-emerald-600 py-3 text-sm font-semibold text-white hover:bg-emerald-700 shadow-sm transition">
+            Знаю (2)
+          </button>
+        </div>
+      `;
+
+      bindNavButtons();
+
+      const flipCard = document.getElementById('flipCard');
+      flipCard.addEventListener('click', () => {
+        state.isFlipped = !state.isFlipped;
+        flipCard.classList.toggle('is-flipped', state.isFlipped);
+      });
+
+      document.getElementById('btnSpeakFront').addEventListener('click', (e) => {
+        e.stopPropagation();
+        speakFrench(displayFr);
+      });
+
+      document.getElementById('btnSpeakExample').addEventListener('click', (e) => {
+        e.stopPropagation();
+        speakFrench((word.example_fr || displayFr).split('/')[0].trim());
+      });
+
+      document.getElementById('btnDontKnow').addEventListener('click', () => {
+        recordAnswer(word.id, false);
+        showToast('Добавлено на повторение.', 'info');
+        nextCard();
+      });
+
+      document.getElementById('btnKnow').addEventListener('click', () => {
+        recordAnswer(word.id, true);
+        showToast('Отлично! Слово отмечено как выученное.', 'success');
+        nextCard();
+      });
+    }
+
+    // --- Режим 2: Тест ---
+    function renderQuiz(container, word) {
+      const displayFr = word.article ? `${word.article} ${word.fr}` : word.fr;
+      const correctText = word.ru[0];
+
+      const otherWords = state.words.filter(w => w.id !== word.id && w.ru[0] !== correctText);
+      const distractors = shuffle(otherWords).slice(0, 3).map(w => w.ru[0]);
+      const options = shuffle([correctText, ...distractors]);
+
+      container.innerHTML = `
+        ${renderProgressHeader()}
+        <div class="rounded-2xl bg-white border border-slate-200 shadow-sm p-6 sm:p-8">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-6">
+            <div class="flex flex-wrap gap-1.5">${renderMetaBadges(word)}</div>
+            <button type="button" id="btnSpeakQuiz" class="inline-flex items-center gap-1 rounded-xl bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 px-3 py-1.5 text-xs font-medium text-slate-700 transition">
+              🔊 Слушать
+            </button>
+          </div>
+
+          <div class="text-center mb-8">
+            <p class="text-xs uppercase tracking-wide text-slate-400 mb-1">Выберите правильный перевод</p>
+            <p class="text-3xl sm:text-4xl font-bold text-slate-900 break-words">${escapeHtml(displayFr)}</p>
+            ${word.ipa ? `<p class="mt-2 text-sm text-slate-400 font-mono">[${escapeHtml(word.ipa)}]</p>` : ''}
+          </div>
+
+          <div id="quizOptions" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            ${options.map((opt, idx) => `
+              <button data-opt="${escapeHtml(opt)}" class="quiz-opt rounded-xl border border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:border-indigo-300 px-4 py-3.5 text-left text-sm sm:text-base font-medium text-slate-800 transition">
+                <span class="text-slate-400 mr-2">${idx + 1}.</span>${escapeHtml(opt)}
+              </button>
+            `).join('')}
+          </div>
+
+          <div id="quizFeedback" class="mt-6 hidden rounded-xl p-4 border"></div>
+        </div>
+      `;
+
+      bindNavButtons();
+      document.getElementById('btnSpeakQuiz').onclick = () => speakFrench(displayFr);
+
+      document.querySelectorAll('.quiz-opt').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (state.quizAnswered) return;
+          state.quizAnswered = true;
+
+          const chosen = btn.dataset.opt;
+          const isCorrect = chosen === correctText;
+          recordAnswer(word.id, isCorrect);
+
+          document.querySelectorAll('.quiz-opt').forEach(b => {
+            b.disabled = true;
+            const val = b.dataset.opt;
+            if (val === correctText) {
+              b.className = 'quiz-opt rounded-xl border-2 border-emerald-500 bg-emerald-50 px-4 py-3.5 text-left text-sm sm:text-base font-semibold text-emerald-900';
+            } else if (val === chosen && !isCorrect) {
+              b.className = 'quiz-opt rounded-xl border-2 border-rose-400 bg-rose-50 px-4 py-3.5 text-left text-sm sm:text-base font-semibold text-rose-900';
+            } else {
+              b.classList.add('opacity-50');
+            }
+          });
+
+          const fb = document.getElementById('quizFeedback');
+          fb.classList.remove('hidden');
+          fb.className = 'mt-6 rounded-xl p-4 border ' + (isCorrect ? 'bg-emerald-50 border-emerald-200' : 'bg-rose-50 border-rose-200');
+          fb.innerHTML = `
+            <p class="font-semibold ${isCorrect ? 'text-emerald-800' : 'text-rose-800'}">
+              ${isCorrect ? 'Верно!' : 'Неверно. Правильный ответ: ' + escapeHtml(word.ru.join(', '))}
+            </p>
+            ${word.example_fr ? `
+              <p class="mt-2 text-sm text-slate-800 font-medium">${escapeHtml(word.example_fr)}</p>
+              <p class="text-xs text-slate-600">${escapeHtml(word.example_ru)}</p>
+            ` : ''}
+            ${word.notes ? `<p class="mt-1.5 text-xs text-slate-500 italic">💡 ${escapeHtml(word.notes)}</p>` : ''}
+            <button id="btnQuizNext" class="mt-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 text-sm font-medium transition">
+              Следующее слово →
+            </button>
+          `;
+          document.getElementById('btnQuizNext').onclick = nextCard;
+        });
+      });
+    }
+
+    // --- Режим 3: Письмо ---
+    function renderWrite(container, word) {
+      const accents = ['é', 'è', 'ê', 'à', 'ç', 'œ', 'ô', 'û', 'î'];
+      const displayFr = word.article ? `${word.article} ${word.fr}` : word.fr;
+
+      container.innerHTML = `
+        ${renderProgressHeader()}
+        <div class="rounded-2xl bg-white border border-slate-200 shadow-sm p-6 sm:p-8">
+          <div class="flex flex-wrap gap-1.5 mb-5">${renderMetaBadges(word)}</div>
+
+          <div class="text-center mb-6">
+            <p class="text-xs uppercase tracking-wide text-slate-400 mb-1">Напишите по-французски ${word.article ? '(можно с артиклем или без)' : ''}</p>
+            <p class="text-2xl sm:text-3xl font-bold text-slate-900">${escapeHtml(word.ru.join(' / '))}</p>
+            ${word.gender ? `<p class="mt-1.5 text-xs text-indigo-600 font-medium">${word.gender === 'm' ? 'мужской род (m)' : 'женский род (f)'}</p>` : ''}
+          </div>
+
+          <form id="writeForm" class="max-w-lg mx-auto space-y-3">
+            <input id="writeInput" type="text" autocomplete="off" spellcheck="false"
+              placeholder="Введите слово..."
+              class="w-full rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-base text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white" />
+
+            <div class="flex flex-wrap items-center justify-center gap-1.5">
+              ${accents.map(ch => `
+                <button type="button" data-char="${ch}" class="accent-btn h-9 w-9 rounded-lg border border-slate-200 bg-white hover:bg-indigo-50 hover:border-indigo-300 text-sm font-medium text-slate-800 transition">
+                  ${ch}
+                </button>
+              `).join('')}
+            </div>
+
+            <div class="flex items-center justify-center gap-3 pt-2">
+              <button type="button" id="btnHint" class="rounded-xl border border-slate-200 bg-white hover:bg-slate-50 px-4 py-2.5 text-sm font-medium text-slate-700 transition">
+                Подсказка
+              </button>
+              <button type="submit" id="btnCheckWrite" class="rounded-xl bg-indigo-600 hover:bg-indigo-700 px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition">
+                Проверить
+              </button>
+            </div>
+          </form>
+
+          <div id="writeFeedback" class="mt-6 hidden max-w-lg mx-auto rounded-xl p-4 border"></div>
+        </div>
+      `;
+
+      bindNavButtons();
+
+      const input = document.getElementById('writeInput');
+      input.focus();
+
+      document.querySelectorAll('.accent-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const ch = btn.dataset.char;
+          const start = input.selectionStart ?? input.value.length;
+          const end = input.selectionEnd ?? input.value.length;
+          input.value = input.value.slice(0, start) + ch + input.value.slice(end);
+          input.focus();
+          input.setSelectionRange(start + ch.length, start + ch.length);
+        });
+      });
+
+      document.getElementById('btnHint').onclick = () => {
+        const hint = (word.article ? `${word.article} ` : '') + word.fr.slice(0, 3) + '…';
+        showToast(`Подсказка: ${hint}`, 'info');
+      };
+
+      document.getElementById('writeForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (state.writeChecked) {
+          nextCard();
+          return;
+        }
+        state.writeChecked = true;
+
+        const userVal = normalizeText(input.value);
+        const exactWithArticle = normalizeText(displayFr);
+        const exactBare = normalizeText(word.fr);
+
+        const isExact = userVal === exactWithArticle || userVal === exactBare;
+        const isSoftMatch = !isExact && (
+          stripDiacritics(userVal) === stripDiacritics(exactWithArticle) ||
+          stripDiacritics(userVal) === stripDiacritics(exactBare)
+        );
+
+        recordAnswer(word.id, isExact || isSoftMatch);
+
+        const fb = document.getElementById('writeFeedback');
+        fb.classList.remove('hidden');
+
+        if (isExact) {
+          fb.className = 'mt-6 max-w-lg mx-auto rounded-xl p-4 border bg-emerald-50 border-emerald-200';
+          fb.innerHTML = `
+            <p class="font-semibold text-emerald-800">Идеально! ${escapeHtml(displayFr)}</p>
+            ${word.example_fr ? `<p class="mt-2 text-sm text-slate-700">${escapeHtml(word.example_fr)}</p>` : ''}
+            <button id="btnWriteNext" class="mt-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-sm font-medium">Дальше →</button>
+          `;
+        } else if (isSoftMatch) {
+          fb.className = 'mt-6 max-w-lg mx-auto rounded-xl p-4 border bg-amber-50 border-amber-200';
+          fb.innerHTML = `
+            <p class="font-semibold text-amber-800">Почти верно! Обратите внимание на акценты:</p>
+            <p class="text-lg font-bold text-slate-900 mt-1">${escapeHtml(displayFr)}</p>
+            <button id="btnWriteNext" class="mt-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 text-sm font-medium">Дальше →</button>
+          `;
+        } else {
+          fb.className = 'mt-6 max-w-lg mx-auto rounded-xl p-4 border bg-rose-50 border-rose-200';
+          fb.innerHTML = `
+            <p class="font-semibold text-rose-800">Пока неточно. Правильный вариант:</p>
+            <p class="text-lg font-bold text-slate-900 mt-1">${escapeHtml(displayFr)}</p>
+            ${word.ipa ? `<p class="text-xs text-slate-500 font-mono mt-0.5">[${escapeHtml(word.ipa)}]</p>` : ''}
+            <button id="btnWriteNext" class="mt-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 text-sm font-medium">Дальше →</button>
+          `;
+        }
+
+        speakFrench(displayFr);
+        document.getElementById('btnWriteNext').onclick = nextCard;
+      });
+    }
+
+    // =========================================================================
+    // 7. ГОРЯЧИЕ КЛАВИШИ И ИНИЦИАЛИЗАЦИЯ
+    // =========================================================================
+    function handleKeydown(e) {
+      if (state.mode !== 'flashcards') return;
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
+      if (!state.currentPool.length) return;
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        state.isFlipped = !state.isFlipped;
+        const flipCard = document.getElementById('flipCard');
+        if (flipCard) flipCard.classList.toggle('is-flipped', state.isFlipped);
+      } else if (e.code === 'ArrowRight') {
+        nextCard();
+      } else if (e.code === 'ArrowLeft') {
+        prevCard();
+      } else if (e.key === '1') {
+        const w = state.currentPool[state.currentIndex];
+        recordAnswer(w.id, false);
+        showToast('Добавлено на повторение.', 'info');
+        nextCard();
+      } else if (e.key === '2') {
+        const w = state.currentPool[state.currentIndex];
+        recordAnswer(w.id, true);
+        showToast('Отлично! Слово отмечено как выученное.', 'success');
+        nextCard();
+      }
+    }
+
+    function init() {
+      loadProgress();
+
+      document.getElementById('topicFilter').addEventListener('change', (e) => {
+        state.topic = e.target.value;
+        state.isFlipped = false;
+        rebuildPool(true);
+        render();
+      });
+
+      document.getElementById('levelFilter').addEventListener('change', (e) => {
+        state.level = e.target.value;
+        state.isFlipped = false;
+        rebuildPool(true);
+        render();
+      });
+
+      document.getElementById('dueOnlyToggle').addEventListener('change', (e) => {
+        state.dueOnly = e.target.checked;
+        state.isFlipped = false;
+        rebuildPool(true);
+        render();
+      });
+
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.mode = btn.dataset.mode;
+          state.isFlipped = false;
+          state.quizAnswered = false;
+          state.writeChecked = false;
+          render();
+        });
+      });
+
+      document.getElementById('btnRefreshRemote').addEventListener('click', () => {
+        fetchRemoteVocab(true);
+      });
+
+      document.getElementById('fileInput').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (file) handleManualFileUpload(file);
+        e.target.value = '';
+      });
+
+      document.getElementById('btnDownloadTemplate').addEventListener('click', downloadExcelTemplate);
+
+      document.getElementById('btnResetProgress').addEventListener('click', () => {
+        openConfirmModal(
+          'Сбросить прогресс изучения?',
+          'Отметки «выучено», количество ошибок и точность будут очищены. Словарь останется.',
+          () => {
+            state.progress = {};
+            saveProgress();
+            updateStats();
+            rebuildPool(true);
+            render();
+            showToast('Прогресс сброшен.', 'info');
+          }
+        );
+      });
+
+      document.addEventListener('keydown', handleKeydown);
+
+      // Автозагрузка ./vocab.xlsx при открытии страницы
+      fetchRemoteVocab(false);
+    }
+
+    document.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>

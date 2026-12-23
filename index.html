@@ -4,7 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Atelier de Mots — Тренажёр французской лексики</title>
-<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <style>
   :root {
     --bg: #f4f6fb;
@@ -73,7 +72,7 @@
 <div class="container">
   <header>
     <h1><span class="badge-fr"></span> Atelier de Mots</h1>
-    <div class="status-bar" id="statusMsg">Загрузка словаря...</div>
+    <div class="status-bar" id="statusMsg">Инициализация...</div>
   </header>
 
   <div class="toolbar">
@@ -130,7 +129,7 @@ const BUILTIN_WORDS = [
   { id: "6", topic: "Общение", level: "B1", fr: "cependant", article: "", pos: "нареч.", gender: "", ru: "однако; тем не менее", ipa: "/sə.pɑ̃.dɑ̃/", register: "книжн.", collocations: "", example_fr: "Il pleut, cependant nous sortons.", example_ru: "Идёт дождь, однако мы выходим.", notes: "Синоним: pourtant" }
 ];
 
-let allWords = [];
+let allWords = [...BUILTIN_WORDS];
 let filteredWords = [];
 let currentIndex = 0;
 let currentMode = 'cards';
@@ -170,21 +169,44 @@ function escapeHtml(str) {
     .replace(/'/g, "&#039;");
 }
 
+function ensureXLSX() {
+  if (typeof XLSX !== 'undefined') return Promise.resolve();
+  const urls = [
+    'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
+    'https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js',
+    'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'
+  ];
+  return new Promise((resolve, reject) => {
+    let idx = 0;
+    function tryNext() {
+      if (typeof XLSX !== 'undefined') return resolve();
+      if (idx >= urls.length) return reject(new Error('Не удалось загрузить библиотеку Excel'));
+      const s = document.createElement('script');
+      s.src = urls[idx++];
+      s.onload = () => resolve();
+      s.onerror = () => tryNext();
+      document.head.appendChild(s);
+    }
+    tryNext();
+  });
+}
+
 async function loadDefaultExcel() {
   const msg = document.getElementById('statusMsg');
+  msg.textContent = 'Загрузка vocab.xlsx...';
   try {
+    await ensureXLSX();
     const res = await fetch('vocab.xlsx?t=' + Date.now());
-    if (!res.ok) throw new Error('Файл не найден');
+    if (!res.ok) throw new Error('HTTP ' + res.status);
     const buf = await res.arrayBuffer();
-    parseWorkbook(buf);
-    msg.textContent = 'Словарь загружен из vocab.xlsx';
-  } catch (e) {
-    if (allWords.length === 0) {
-      allWords = [...BUILTIN_WORDS];
-      initFilters();
-      applyFilters();
+    const count = parseWorkbook(buf);
+    if (count > 0) {
+      msg.textContent = `Загружено из vocab.xlsx (${count} сл.)`;
+    } else {
+      msg.textContent = 'vocab.xlsx пуст или не найдены колонки fr / ru';
     }
-    msg.textContent = 'Встроенный словарь (vocab.xlsx не найден)';
+  } catch (e) {
+    msg.textContent = `Встроенный словарь (${e.message})`;
   }
 }
 
@@ -192,42 +214,50 @@ function handleFileUpload(e) {
   const file = e.target.files[0];
   if (!file) return;
   const reader = new FileReader();
-  reader.onload = (ev) => {
-    parseWorkbook(ev.target.result);
-    document.getElementById('statusMsg').textContent = 'Загружен: ' + file.name;
+  reader.onload = async (ev) => {
+    await ensureXLSX();
+    const count = parseWorkbook(ev.target.result);
+    document.getElementById('statusMsg').textContent = `Загружен: ${file.name} (${count} сл.)`;
   };
   reader.readAsArrayBuffer(file);
 }
 
-function parseWorkbook(buffer) {
-  if (typeof XLSX === 'undefined') {
-    alert('Библиотека Excel ещё загружается, попробуйте через пару секунд.');
-    return;
+function normRow(raw) {
+  const out = {};
+  for (const k of Object.keys(raw)) {
+    out[k.trim().toLowerCase()] = raw[k];
   }
+  return out;
+}
+
+function parseWorkbook(buffer) {
   const wb = XLSX.read(buffer, { type: 'array' });
   const sheet = wb.Sheets[wb.SheetNames[0]];
-  const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
-  const parsed = rows.filter(r => r.fr && r.ru).map((r, idx) => ({
-    id: String(r.id || idx + 1).trim(),
-    topic: String(r.topic || 'Без темы').trim(),
-    level: String(r.level || '—').trim(),
-    fr: String(r.fr || '').trim(),
-    article: String(r.article || '').trim(),
-    pos: String(r.pos || '').trim(),
-    gender: String(r.gender || '').trim(),
-    ru: String(r.ru || '').trim(),
-    ipa: String(r.ipa || '').trim(),
-    register: String(r.register || '').trim(),
-    collocations: String(r.collocations || '').trim(),
-    example_fr: String(r.example_fr || '').trim(),
-    example_ru: String(r.example_ru || '').trim(),
-    notes: String(r.notes || '').trim()
-  }));
+  const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' }).map(normRow);
+  const parsed = rows
+    .filter(r => (r.fr || r.french) && (r.ru || r.russian))
+    .map((r, idx) => ({
+      id: String(r.id || idx + 1).trim(),
+      topic: String(r.topic || 'Без темы').trim(),
+      level: String(r.level || '—').trim(),
+      fr: String(r.fr || r.french || '').trim(),
+      article: String(r.article || '').trim(),
+      pos: String(r.pos || '').trim(),
+      gender: String(r.gender || '').trim(),
+      ru: String(r.ru || r.russian || '').trim(),
+      ipa: String(r.ipa || '').trim(),
+      register: String(r.register || '').trim(),
+      collocations: String(r.collocations || '').trim(),
+      example_fr: String(r.example_fr || '').trim(),
+      example_ru: String(r.example_ru || '').trim(),
+      notes: String(r.notes || '').trim()
+    }));
   if (parsed.length > 0) {
     allWords = parsed;
     initFilters();
     applyFilters();
   }
+  return parsed.length;
 }
 
 function initFilters() {
@@ -510,8 +540,8 @@ function checkCloze() {
   speak(w.example_fr);
 }
 
-function downloadTemplate() {
-  if (typeof XLSX === 'undefined') return;
+async function downloadTemplate() {
+  await ensureXLSX();
   const ws = XLSX.utils.json_to_sheet(BUILTIN_WORDS);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Vocabulary');
@@ -568,6 +598,8 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+initFilters();
+applyFilters();
 loadDefaultExcel();
 </script>
 </body>

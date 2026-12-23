@@ -75,12 +75,12 @@
   </header>
 
   <div class="toolbar">
-    <button class="primary" onclick="loadDefaultExcel()">Обновить из vocab.xlsx</button>
+    <button class="primary" onclick="loadDefaultVocab()">Обновить словарь</button>
     <label style="display:inline-block;">
-      <input type="file" id="fileInput" accept=".xlsx,.xls" style="display:none" onchange="handleFileUpload(event)">
+      <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleFileUpload(event)">
       <button type="button" onclick="document.getElementById('fileInput').click()">Загрузить файл</button>
     </label>
-    <button onclick="downloadTemplate()">Скачать шаблон Excel</button>
+    <button onclick="downloadTemplate()">Скачать шаблон CSV</button>
     <button onclick="exportProgress()">Экспорт прогресса</button>
     <label style="display:inline-block;">
       <input type="file" id="importInput" accept=".json" style="display:none" onchange="importProgress(event)">
@@ -120,12 +120,12 @@
 
 <script>
 const BUILTIN_WORDS = [
-  { id: "1", topic: "Повседневность", level: "A1", fr: "maison", article: "la", pos: "сущ.", gender: "f", ru: "дом", ipa: "/mɛ.zɔ̃/", register: "нейтр.", collocations: "à la maison | rentrer à la maison", example_fr: "Je reste à la maison ce soir.", example_ru: "Я остаюсь дома сегодня вечером.", notes: "" },
-  { id: "2", topic: "Повседневность", level: "A1", fr: "apprendre", article: "", pos: "глаг.", gender: "", ru: "учить; узнавать", ipa: "/a.pʁɑ̃dʁ/", register: "нейтр.", collocations: "apprendre le français | apprendre par cœur", example_fr: "Il veut apprendre le français rapidement.", example_ru: "Он хочет быстро выучить французский.", notes: "Неправильный глагол (3 группа)" },
-  { id: "3", topic: "Еда", level: "A1", fr: "pain", article: "le", pos: "сущ.", gender: "m", ru: "хлеб", ipa: "/pɛ̃/", register: "нейтр.", collocations: "du pain frais | une tranche de pain", example_fr: "J'achète du pain à la boulangerie.", example_ru: "Я покупаю хлеб в булочной.", notes: "" },
-  { id: "4", topic: "Путешествия", level: "A2", fr: "gare", article: "la", pos: "сущ.", gender: "f", ru: "вокзал", ipa: "/ɡaʁ/", register: "нейтр.", collocations: "à la gare | la gare routière", example_fr: "Le train arrive à la gare à midi.", example_ru: "Поезд прибывает на вокзал в полдень.", notes: "" },
-  { id: "5", topic: "Работа", level: "B1", fr: "réunion", article: "la", pos: "сущ.", gender: "f", ru: "встреча; совещание", ipa: "/ʁe.y.njɔ̃/", register: "делов.", collocations: "organiser une réunion | en réunion", example_fr: "Nous avons une réunion importante demain matin.", example_ru: "У нас завтра утром важное совещание.", notes: "" },
-  { id: "6", topic: "Общение", level: "B1", fr: "cependant", article: "", pos: "нареч.", gender: "", ru: "однако; тем не менее", ipa: "/sə.pɑ̃.dɑ̃/", register: "книжн.", collocations: "", example_fr: "Il pleut, cependant nous sortons.", example_ru: "Идёт дождь, однако мы выходим.", notes: "Синоним: pourtant" }
+  { id: "fr-101", topic: "description", level: "B1", fr: "permettre à qn de f. qch", article: "", pos: "verb", gender: "", ru: "разрешать; позволять", ipa: "", register: "neutral", collocations: "permettre à qn de faire", example_fr: "Elle me permet de sortir tard.", example_ru: "Она разрешает мне поздно возвращаться.", notes: "Управление: à + кто, de + инфинитив" },
+  { id: "fr-102", topic: "description", level: "B1", fr: "trait", article: "le", pos: "noun", gender: "m", ru: "черта (характера)", ipa: "", register: "neutral", collocations: "trait de caractère | un trait fin", example_fr: "C'est un trait de caractère très marqué.", example_ru: "Это очень выраженная черта характера.", notes: "" },
+  { id: "fr-103", topic: "description", level: "B1", fr: "ressembler à qn", article: "", pos: "verb", gender: "", ru: "быть похожим на кого-нибудь", ipa: "", register: "neutral", collocations: "ressembler à son père", example_fr: "Elle ressemble beaucoup à sa mère.", example_ru: "Она очень похожа на мать.", notes: "Управление: предлог à" },
+  { id: "fr-104", topic: "description", level: "B1", fr: "par-dessus tout", article: "", pos: "adv", gender: "", ru: "больше всего", ipa: "", register: "courant", collocations: "aimer par-dessus tout", example_fr: "Ce que j'aime par-dessus tout, c'est lire.", example_ru: "Больше всего я люблю читать.", notes: "" },
+  { id: "fr-112", topic: "description", level: "B1", fr: "raie", article: "la", pos: "noun", gender: "f", ru: "пробор (на волосах)", ipa: "", register: "neutral", collocations: "une raie au milieu | une raie sur le côté", example_fr: "Elle porte une raie au milieu.", example_ru: "Она носит пробор посередине.", notes: "" },
+  { id: "fr-120", topic: "description", level: "B1", fr: "lisses", article: "", pos: "adj", gender: "", ru: "гладкие; блестящие", ipa: "", register: "neutral", collocations: "des cheveux lisses | une peau lisse", example_fr: "Elle a des cheveux longs et lisses.", example_ru: "У неё длинные и гладкие волосы.", notes: "brillants — блестящие, soyeux — шелковистые" }
 ];
 
 let allWords = [...BUILTIN_WORDS];
@@ -174,7 +174,54 @@ function escapeHtml(str) {
     .replace(/'/g, "&#039;");
 }
 
-// Встроенный автономный парсер XLSX (работает без внешних CDN и библиотек)
+function detectDelimiter(text) {
+  const firstLine = text.split(/\r?\n/)[0] || '';
+  const commas = (firstLine.match(/,/g) || []).length;
+  const semis = (firstLine.match(/;/g) || []).length;
+  const tabs = (firstLine.match(/\t/g) || []).length;
+  if (tabs >= commas && tabs >= semis && tabs > 0) return '\t';
+  return semis > commas ? ';' : ',';
+}
+
+function parseCsvText(rawText) {
+  const text = rawText.replace(/^\uFEFF/, '');
+  const delim = detectDelimiter(text);
+  const rows = [];
+  let row = [];
+  let cur = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const next = text[i + 1];
+    if (inQuotes) {
+      if (ch === '"' && next === '"') { cur += '"'; i++; }
+      else if (ch === '"') { inQuotes = false; }
+      else { cur += ch; }
+    } else {
+      if (ch === '"') { inQuotes = true; }
+      else if (ch === delim) { row.push(cur); cur = ''; }
+      else if (ch === '\r' && next === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; i++; }
+      else if (ch === '\n' || ch === '\r') { row.push(cur); rows.push(row); row = []; cur = ''; }
+      else { cur += ch; }
+    }
+  }
+  if (cur.length > 0 || row.length > 0) {
+    row.push(cur);
+    rows.push(row);
+  }
+  if (rows.length < 2) return [];
+
+  const headers = rows[0].map(h => String(h || '').trim().toLowerCase());
+  return rows.slice(1).map(r => {
+    const obj = {};
+    headers.forEach((h, idx) => {
+      if (h) obj[h] = String(r[idx] ?? '').trim();
+    });
+    return obj;
+  });
+}
+
 async function parseXlsxNative(arrayBuffer) {
   const bytes = new Uint8Array(arrayBuffer);
   const view = new DataView(arrayBuffer);
@@ -214,7 +261,7 @@ async function parseXlsxNative(arrayBuffer) {
       files[fileName] = decoder.decode(compData);
     } else if (method === 8) {
       if (typeof DecompressionStream === "undefined") {
-        throw new Error("Браузер не поддерживает DecompressionStream");
+        throw new Error("Браузер не поддерживает распаковку XLSX");
       }
       const ds = new DecompressionStream("deflate-raw");
       const writer = ds.writable.getWriter();
@@ -278,21 +325,16 @@ async function parseXlsxNative(arrayBuffer) {
 
   if (matrix.length < 2) return [];
   const headers = matrix[0].map(h => String(h || "").trim().toLowerCase());
-  const result = [];
-  for (let i = 1; i < matrix.length; i++) {
-    const row = matrix[i];
-    if (!row) continue;
+  return matrix.slice(1).map(row => {
     const obj = {};
     headers.forEach((h, idx) => {
       if (h) obj[h] = row[idx] !== undefined ? String(row[idx]).trim() : "";
     });
-    result.push(obj);
-  }
-  return result;
+    return obj;
+  });
 }
 
-async function parseWorkbook(buffer) {
-  const rows = await parseXlsxNative(buffer);
+function applyRows(rows) {
   const parsed = rows
     .filter(r => (r.fr || r.french) && (r.ru || r.russian))
     .map((r, idx) => ({
@@ -319,32 +361,63 @@ async function parseWorkbook(buffer) {
   return parsed.length;
 }
 
-async function loadDefaultExcel() {
-  const msg = document.getElementById('statusMsg');
-  msg.textContent = 'Загрузка vocab.xlsx...';
+async function fetchWithTimeout(url, ms = 6000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
   try {
-    const res = await fetch('vocab.xlsx?t=' + Date.now());
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const buf = await res.arrayBuffer();
-    const count = await parseWorkbook(buf);
-    if (count > 0) {
-      msg.textContent = 'Загружено из vocab.xlsx (' + count + ' сл.)';
-    } else {
-      msg.textContent = 'vocab.xlsx пуст или нет колонок fr/ru';
-    }
-  } catch (e) {
-    msg.textContent = 'Встроенный словарь (' + e.message + ')';
+    return await fetch(url, { signal: ctrl.signal });
+  } finally {
+    clearTimeout(timer);
   }
+}
+
+async function loadDefaultVocab() {
+  const msg = document.getElementById('statusMsg');
+  msg.textContent = 'Загрузка словаря...';
+
+  try {
+    const resXlsx = await fetchWithTimeout('vocab.xlsx?t=' + Date.now());
+    if (resXlsx.ok) {
+      const rows = await parseXlsxNative(await resXlsx.arrayBuffer());
+      const count = applyRows(rows);
+      if (count > 0) {
+        msg.textContent = 'vocab.xlsx (' + count + ' сл.)';
+        return;
+      }
+    }
+  } catch (e) {}
+
+  try {
+    const resCsv = await fetchWithTimeout('vocab.csv?t=' + Date.now());
+    if (resCsv.ok) {
+      const rows = parseCsvText(await resCsv.text());
+      const count = applyRows(rows);
+      if (count > 0) {
+        msg.textContent = 'vocab.csv (' + count + ' сл.)';
+        return;
+      }
+    }
+  } catch (e) {}
+
+  allWords = [...BUILTIN_WORDS];
+  initFilters();
+  applyFilters();
+  msg.textContent = 'Встроенный словарь (' + allWords.length + ' сл.)';
 }
 
 function handleFileUpload(e) {
   const file = e.target.files[0];
   if (!file) return;
+  const isCsv = /\.csv$/i.test(file.name);
   const reader = new FileReader();
   reader.onload = async (ev) => {
     try {
-      const count = await parseWorkbook(ev.target.result);
-      document.getElementById('statusMsg').textContent = 'Загружен: ' + file.name + ' (' + count + ' сл.)';
+      const rows = isCsv
+        ? parseCsvText(new TextDecoder('utf-8').decode(ev.target.result))
+        : await parseXlsxNative(ev.target.result);
+      const count = applyRows(rows);
+      document.getElementById('statusMsg').textContent = file.name + ' (' + count + ' сл.)';
+      if (count === 0) alert('В файле не найдено строк с колонками fr и ru.');
     } catch (err) {
       alert('Ошибка чтения файла: ' + err.message);
     }
@@ -526,7 +599,8 @@ function renderCard() {
         <div class="controls-bottom"><button onclick="nextCard()">Следующее слово →</button></div>`;
       return;
     }
-    const regex = new RegExp(w.fr.replace(/[.*+?^${}()|[\]\]/g, '\$&'), 'i');
+    const escaped = w.fr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(escaped, 'i');
     const masked = regex.test(w.example_fr) ? w.example_fr.replace(regex, '_____') : w.example_fr + ' (слово: _____)';
     area.innerHTML = `
       ${headerHtml}
@@ -586,7 +660,7 @@ function insertChar(c) {
 
 function normalizeStr(s, stripAccents) {
   let res = s.trim().toLowerCase().replace(/\s+/g, ' ');
-  if (stripAccents) res = res.normalize('NFD').replace(/[̀-ͯ]/g, '');
+  if (stripAccents) res = res.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   return res;
 }
 
@@ -634,15 +708,14 @@ function checkCloze() {
 
 function downloadTemplate() {
   const headers = ["id","topic","level","fr","article","pos","gender","ru","ipa","register","collocations","example_fr","example_ru","notes"];
-  const csvRows = [headers.join(";")];
+  const csvRows = [headers.join(",")];
   BUILTIN_WORDS.forEach(w => {
-    csvRows.push(headers.map(h => `"${String(w[h] || "").replace(/"/g, '""')}"`).join(";"));
+    csvRows.push(headers.map(h => `"${String(w[h] || "").replace(/"/g, '""')}"`).join(","));
   });
-  const blob = new Blob(["﻿" + csvRows.join("
-")], { type: "text/csv;charset=utf-8;" });
+  const blob = new Blob(["\uFEFF" + csvRows.join("\n")], { type: "text/csv;charset=utf-8;" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "vocab_template.csv";
+  a.download = "vocab.csv";
   a.click();
 }
 
@@ -698,7 +771,7 @@ document.addEventListener('keydown', (e) => {
 
 initFilters();
 applyFilters();
-loadDefaultExcel();
+loadDefaultVocab();
 </script>
 </body>
 </html>

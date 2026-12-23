@@ -15,7 +15,6 @@
     --border: #e2e8f0;
     --success: #16a34a;
     --danger: #dc2626;
-    --warn: #d97706;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   body { background: var(--bg); color: var(--text); padding: 16px; line-height: 1.5; }
@@ -72,7 +71,7 @@
 <div class="container">
   <header>
     <h1><span class="badge-fr"></span> Atelier de Mots</h1>
-    <div class="status-bar" id="statusMsg">Инициализация...</div>
+    <div class="status-bar" id="statusMsg">Загрузка...</div>
   </header>
 
   <div class="toolbar">
@@ -136,12 +135,18 @@ let currentMode = 'cards';
 let isFlipped = false;
 let quizAnswered = false;
 
-let progress = JSON.parse(localStorage.getItem('fr_trainer_progress') || '{}');
-let stats = JSON.parse(localStorage.getItem('fr_trainer_stats') || '{"correct":0,"total":0}');
+let progress = {};
+let stats = { correct: 0, total: 0 };
+try {
+  progress = JSON.parse(localStorage.getItem('fr_trainer_progress') || '{}');
+  stats = JSON.parse(localStorage.getItem('fr_trainer_stats') || '{"correct":0,"total":0}');
+} catch (e) {}
 
 function saveState() {
-  localStorage.setItem('fr_trainer_progress', JSON.stringify(progress));
-  localStorage.setItem('fr_trainer_stats', JSON.stringify(stats));
+  try {
+    localStorage.setItem('fr_trainer_progress', JSON.stringify(progress));
+    localStorage.setItem('fr_trainer_stats', JSON.stringify(stats));
+  } catch (e) {}
   updateStatsUI();
 }
 
@@ -156,8 +161,8 @@ function speak(text) {
 
 function formatFrWord(w) {
   if (!w.article) return w.fr;
-  if (w.article === "l'") return `l'${w.fr}`;
-  return `${w.article} ${w.fr}`;
+  if (w.article === "l'") return "l'" + w.fr;
+  return w.article + " " + w.fr;
 }
 
 function escapeHtml(str) {
@@ -169,71 +174,125 @@ function escapeHtml(str) {
     .replace(/'/g, "&#039;");
 }
 
-function ensureXLSX() {
-  if (typeof XLSX !== 'undefined') return Promise.resolve();
-  const urls = [
-    'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
-    'https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js',
-    'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'
-  ];
-  return new Promise((resolve, reject) => {
-    let idx = 0;
-    function tryNext() {
-      if (typeof XLSX !== 'undefined') return resolve();
-      if (idx >= urls.length) return reject(new Error('Не удалось загрузить библиотеку Excel'));
-      const s = document.createElement('script');
-      s.src = urls[idx++];
-      s.onload = () => resolve();
-      s.onerror = () => tryNext();
-      document.head.appendChild(s);
-    }
-    tryNext();
-  });
-}
+// Встроенный автономный парсер XLSX (работает без внешних CDN и библиотек)
+async function parseXlsxNative(arrayBuffer) {
+  const bytes = new Uint8Array(arrayBuffer);
+  const view = new DataView(arrayBuffer);
 
-async function loadDefaultExcel() {
-  const msg = document.getElementById('statusMsg');
-  msg.textContent = 'Загрузка vocab.xlsx...';
-  try {
-    await ensureXLSX();
-    const res = await fetch('vocab.xlsx?t=' + Date.now());
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const buf = await res.arrayBuffer();
-    const count = parseWorkbook(buf);
-    if (count > 0) {
-      msg.textContent = `Загружено из vocab.xlsx (${count} сл.)`;
-    } else {
-      msg.textContent = 'vocab.xlsx пуст или не найдены колонки fr / ru';
-    }
-  } catch (e) {
-    msg.textContent = `Встроенный словарь (${e.message})`;
+  function readU16(o) { return view.getUint16(o, true); }
+  function readU32(o) { return view.getUint32(o, true); }
+
+  let eocdOffset = -1;
+  for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65558); i--) {
+    if (readU32(i) === 0x06054b50) { eocdOffset = i; break; }
   }
-}
+  if (eocdOffset === -1) throw new Error("Неверный формат ZIP/XLSX");
 
-function handleFileUpload(e) {
-  const file = e.target.files[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = async (ev) => {
-    await ensureXLSX();
-    const count = parseWorkbook(ev.target.result);
-    document.getElementById('statusMsg').textContent = `Загружен: ${file.name} (${count} сл.)`;
-  };
-  reader.readAsArrayBuffer(file);
-}
+  const cdEntries = readU16(eocdOffset + 10);
+  const cdOffset = readU32(eocdOffset + 16);
+  const decoder = new TextDecoder("utf-8");
+  const files = {};
 
-function normRow(raw) {
-  const out = {};
-  for (const k of Object.keys(raw)) {
-    out[k.trim().toLowerCase()] = raw[k];
+  let ptr = cdOffset;
+  for (let i = 0; i < cdEntries; i++) {
+    if (readU32(ptr) !== 0x02014b50) break;
+    const method = readU16(ptr + 10);
+    const compSize = readU32(ptr + 20);
+    const nameLen = readU16(ptr + 28);
+    const extraLen = readU16(ptr + 30);
+    const commentLen = readU16(ptr + 32);
+    const localHeaderOffset = readU32(ptr + 42);
+    const fileName = decoder.decode(bytes.subarray(ptr + 46, ptr + 46 + nameLen));
+    ptr += 46 + nameLen + extraLen + commentLen;
+
+    const lNameLen = readU16(localHeaderOffset + 26);
+    const lExtraLen = readU16(localHeaderOffset + 28);
+    const dataStart = localHeaderOffset + 30 + lNameLen + lExtraLen;
+    const compData = bytes.subarray(dataStart, dataStart + compSize);
+
+    if (method === 0) {
+      files[fileName] = decoder.decode(compData);
+    } else if (method === 8) {
+      if (typeof DecompressionStream === "undefined") {
+        throw new Error("Браузер не поддерживает DecompressionStream");
+      }
+      const ds = new DecompressionStream("deflate-raw");
+      const writer = ds.writable.getWriter();
+      writer.write(compData);
+      writer.close();
+      const outBuf = await new Response(ds.readable).arrayBuffer();
+      files[fileName] = decoder.decode(outBuf);
+    }
   }
-  return out;
+
+  const parser = new DOMParser();
+  const sharedStrings = [];
+  if (files["xl/sharedStrings.xml"]) {
+    const ssDoc = parser.parseFromString(files["xl/sharedStrings.xml"], "application/xml");
+    const sis = ssDoc.getElementsByTagName("si");
+    for (let i = 0; i < sis.length; i++) {
+      const ts = sis[i].getElementsByTagName("t");
+      let txt = "";
+      for (let j = 0; j < ts.length; j++) txt += ts[j].textContent || "";
+      sharedStrings.push(txt);
+    }
+  }
+
+  const sheetKey = Object.keys(files).find(k => /^xl\/worksheets\/sheet1\.xml$/i.test(k))
+    || Object.keys(files).find(k => /^xl\/worksheets\/sheet\d+\.xml$/i.test(k));
+  if (!sheetKey) throw new Error("Лист с данными не найден в XLSX");
+
+  const shDoc = parser.parseFromString(files[sheetKey], "application/xml");
+  const rowNodes = shDoc.getElementsByTagName("row");
+
+  function colToIdx(ref) {
+    const letters = ref.replace(/[^A-Z]/gi, "").toUpperCase();
+    let n = 0;
+    for (let i = 0; i < letters.length; i++) n = n * 26 + (letters.charCodeAt(i) - 64);
+    return n - 1;
+  }
+
+  const matrix = [];
+  for (let r = 0; r < rowNodes.length; r++) {
+    const cells = rowNodes[r].getElementsByTagName("c");
+    const rowArr = [];
+    for (let c = 0; c < cells.length; c++) {
+      const cell = cells[c];
+      const ref = cell.getAttribute("r") || "";
+      const colIdx = ref ? colToIdx(ref) : c;
+      const type = cell.getAttribute("t");
+      let val = "";
+      if (type === "inlineStr") {
+        const ts = cell.getElementsByTagName("t");
+        for (let j = 0; j < ts.length; j++) val += ts[j].textContent || "";
+      } else {
+        const vNode = cell.getElementsByTagName("v")[0];
+        const rawVal = vNode ? vNode.textContent : "";
+        if (type === "s") val = sharedStrings[Number(rawVal)] || "";
+        else val = rawVal;
+      }
+      rowArr[colIdx] = val;
+    }
+    matrix.push(rowArr);
+  }
+
+  if (matrix.length < 2) return [];
+  const headers = matrix[0].map(h => String(h || "").trim().toLowerCase());
+  const result = [];
+  for (let i = 1; i < matrix.length; i++) {
+    const row = matrix[i];
+    if (!row) continue;
+    const obj = {};
+    headers.forEach((h, idx) => {
+      if (h) obj[h] = row[idx] !== undefined ? String(row[idx]).trim() : "";
+    });
+    result.push(obj);
+  }
+  return result;
 }
 
-function parseWorkbook(buffer) {
-  const wb = XLSX.read(buffer, { type: 'array' });
-  const sheet = wb.Sheets[wb.SheetNames[0]];
-  const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' }).map(normRow);
+async function parseWorkbook(buffer) {
+  const rows = await parseXlsxNative(buffer);
   const parsed = rows
     .filter(r => (r.fr || r.french) && (r.ru || r.russian))
     .map((r, idx) => ({
@@ -258,6 +317,39 @@ function parseWorkbook(buffer) {
     applyFilters();
   }
   return parsed.length;
+}
+
+async function loadDefaultExcel() {
+  const msg = document.getElementById('statusMsg');
+  msg.textContent = 'Загрузка vocab.xlsx...';
+  try {
+    const res = await fetch('vocab.xlsx?t=' + Date.now());
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const buf = await res.arrayBuffer();
+    const count = await parseWorkbook(buf);
+    if (count > 0) {
+      msg.textContent = 'Загружено из vocab.xlsx (' + count + ' сл.)';
+    } else {
+      msg.textContent = 'vocab.xlsx пуст или нет колонок fr/ru';
+    }
+  } catch (e) {
+    msg.textContent = 'Встроенный словарь (' + e.message + ')';
+  }
+}
+
+function handleFileUpload(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = async (ev) => {
+    try {
+      const count = await parseWorkbook(ev.target.result);
+      document.getElementById('statusMsg').textContent = 'Загружен: ' + file.name + ' (' + count + ' сл.)';
+    } catch (err) {
+      alert('Ошибка чтения файла: ' + err.message);
+    }
+  };
+  reader.readAsArrayBuffer(file);
 }
 
 function initFilters() {
@@ -540,12 +632,18 @@ function checkCloze() {
   speak(w.example_fr);
 }
 
-async function downloadTemplate() {
-  await ensureXLSX();
-  const ws = XLSX.utils.json_to_sheet(BUILTIN_WORDS);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Vocabulary');
-  XLSX.writeFile(wb, 'vocab.xlsx');
+function downloadTemplate() {
+  const headers = ["id","topic","level","fr","article","pos","gender","ru","ipa","register","collocations","example_fr","example_ru","notes"];
+  const csvRows = [headers.join(";")];
+  BUILTIN_WORDS.forEach(w => {
+    csvRows.push(headers.map(h => `"${String(w[h] || "").replace(/"/g, '""')}"`).join(";"));
+  });
+  const blob = new Blob(["﻿" + csvRows.join("
+")], { type: "text/csv;charset=utf-8;" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "vocab_template.csv";
+  a.click();
 }
 
 function exportProgress() {

@@ -1,9 +1,9 @@
-const CACHE_NAME = 'atelier-de-mots-v1';
+const CACHE_NAME = 'atelier-de-mots-v2';
 const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
-  './icon.svg'
+  './icon.png'
 ];
 
 self.addEventListener('install', (event) => {
@@ -36,7 +36,6 @@ self.addEventListener('fetch', (event) => {
   const isVocab = /vocab\.(xlsx|csv)$/i.test(url.pathname);
 
   if (isVocab) {
-    // Для словаря: сначала сеть (чтобы подтягивались свежие слова), при офлайне — кэш
     event.respondWith(
       fetch(req)
         .then((res) => {
@@ -51,7 +50,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Для оболочки приложения: кэш с фоновым обновлением (stale-while-revalidate)
   event.respondWith(
     caches.match(req, { ignoreSearch: true }).then((cached) => {
       const networkFetch = fetch(req)

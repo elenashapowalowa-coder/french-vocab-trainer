@@ -15,6 +15,7 @@
     --border: #e2e8f0;
     --success: #16a34a;
     --danger: #dc2626;
+    --warn: #d97706;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   body { background: var(--bg); color: var(--text); padding: 16px; line-height: 1.5; }
@@ -29,16 +30,23 @@
   button.primary:hover { background: var(--primary-hover); }
   button.danger { color: var(--danger); }
   button.active { background: var(--primary); color: #fff; border-color: var(--primary); }
-  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; }
   .stat-box { background: var(--card); padding: 12px; border-radius: 12px; border: 1px solid var(--border); text-align: center; }
   .stat-val { font-size: 1.35rem; font-weight: 700; color: var(--primary); }
   .stat-lbl { font-size: 0.8rem; color: var(--muted); }
+  .boxes-bar { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 16px; }
+  .box-pill { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 8px 6px; text-align: center; cursor: pointer; transition: 0.15s; }
+  .box-pill:hover { border-color: var(--primary); }
+  .box-pill.active { background: #eff6ff; border-color: var(--primary); }
+  .box-pill .b-num { font-weight: 700; font-size: 1.05rem; color: var(--text); }
+  .box-pill .b-lbl { font-size: 0.72rem; color: var(--muted); }
   .filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 16px; background: var(--card); padding: 12px; border-radius: 12px; border: 1px solid var(--border); }
   .modes { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
   .card-area { background: var(--card); border-radius: 16px; border: 1px solid var(--border); padding: 24px; min-height: 290px; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 4px 12px rgba(15,23,42,0.04); }
   .word-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; flex-wrap: wrap; }
   .meta-tags { display: flex; gap: 6px; flex-wrap: wrap; font-size: 0.8rem; color: var(--muted); }
   .tag { background: #f1f5f9; padding: 2px 8px; border-radius: 6px; }
+  .tag-due { background: #fef3c7; color: #92400e; }
   .main-word { font-size: 1.9rem; font-weight: 700; margin: 16px 0 6px; text-align: center; word-break: break-word; }
   .ipa { text-align: center; color: var(--muted); font-size: 1rem; margin-bottom: 14px; }
   .translation-box { border-top: 1px dashed var(--border); padding-top: 16px; margin-top: 12px; text-align: center; }
@@ -53,6 +61,12 @@
   .option-btn { padding: 14px; text-align: left; font-size: 1rem; }
   .option-btn.correct { background: #dcfce7; border-color: var(--success); color: #14532d; }
   .option-btn.wrong { background: #fee2e2; border-color: var(--danger); color: #7f1d1d; }
+  .gender-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 18px auto 0; max-width: 440px; }
+  .gender-btn { padding: 18px 12px; font-size: 1.15rem; font-weight: 600; text-align: center; }
+  .gender-btn.m { background: #eff6ff; border-color: #bfdbfe; color: #1e40af; }
+  .gender-btn.f { background: #fdf2f8; border-color: #fbcfe8; color: #9d174d; }
+  .gender-btn.correct { background: #dcfce7; border-color: var(--success); color: #14532d; }
+  .gender-btn.wrong { background: #fee2e2; border-color: var(--danger); color: #7f1d1d; }
   .write-box { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-top: 14px; }
   input[type="text"] { width: 100%; max-width: 420px; padding: 12px; font-size: 1.1rem; border: 2px solid var(--border); border-radius: 10px; text-align: center; }
   input[type="text"]:focus { outline: none; border-color: var(--primary); }
@@ -62,6 +76,8 @@
   .empty-state { text-align: center; color: var(--muted); padding: 40px 10px; }
   @media (max-width: 600px) {
     .stats { grid-template-columns: repeat(2, 1fr); }
+    .boxes-bar { grid-template-columns: repeat(5, 1fr); gap: 4px; }
+    .box-pill .b-lbl { font-size: 0.65rem; }
     .options-grid { grid-template-columns: 1fr; }
     .main-word { font-size: 1.6rem; }
   }
@@ -91,9 +107,17 @@
 
   <div class="stats">
     <div class="stat-box"><div class="stat-val" id="stTotal">0</div><div class="stat-lbl">Всего слов</div></div>
-    <div class="stat-box"><div class="stat-val" id="stLearned">0</div><div class="stat-lbl">Выучено</div></div>
-    <div class="stat-box"><div class="stat-val" id="stRepeat">0</div><div class="stat-lbl">На повторение</div></div>
+    <div class="stat-box"><div class="stat-val" id="stDue">0</div><div class="stat-lbl">На сегодня</div></div>
+    <div class="stat-box"><div class="stat-val" id="stLearned">0</div><div class="stat-lbl">В корзине 4</div></div>
     <div class="stat-box"><div class="stat-val" id="stAcc">—</div><div class="stat-lbl">Точность</div></div>
+  </div>
+
+  <div class="boxes-bar" id="boxesBar">
+    <div class="box-pill" data-box="0" onclick="selectBox(0)"><div class="b-num" id="bCount0">0</div><div class="b-lbl">Новые</div></div>
+    <div class="box-pill" data-box="1" onclick="selectBox(1)"><div class="b-num" id="bCount1">0</div><div class="b-lbl">К1 • 1 дн</div></div>
+    <div class="box-pill" data-box="2" onclick="selectBox(2)"><div class="b-num" id="bCount2">0</div><div class="b-lbl">К2 • 3 дн</div></div>
+    <div class="box-pill" data-box="3" onclick="selectBox(3)"><div class="b-num" id="bCount3">0</div><div class="b-lbl">К3 • 7 дн</div></div>
+    <div class="box-pill" data-box="4" onclick="selectBox(4)"><div class="b-num" id="bCount4">0</div><div class="b-lbl">К4 • 21 дн</div></div>
   </div>
 
   <div class="filters">
@@ -104,7 +128,7 @@
       <option value="ru-fr">Направление: RU → FR</option>
     </select>
     <label style="font-size:0.9rem; cursor:pointer; display:flex; align-items:center; gap:6px;">
-      <input type="checkbox" id="onlyRepeat" onchange="applyFilters()"> Только на повторение
+      <input type="checkbox" id="onlyDue" onchange="applyFilters()"> Только на сегодня
     </label>
   </div>
 
@@ -113,6 +137,7 @@
     <button class="mode-btn" data-mode="quiz" onclick="setMode('quiz')">Тест</button>
     <button class="mode-btn" data-mode="write" onclick="setMode('write')">Письмо</button>
     <button class="mode-btn" data-mode="cloze" onclick="setMode('cloze')">Заполни пропуск</button>
+    <button class="mode-btn" data-mode="gender" onclick="setMode('gender')">Род и артикль</button>
   </div>
 
   <div class="card-area" id="cardArea"></div>
@@ -124,27 +149,71 @@ const BUILTIN_WORDS = [
   { id: "fr-102", topic: "description", level: "B1", fr: "trait", article: "le", pos: "noun", gender: "m", ru: "черта (характера)", ipa: "", register: "neutral", collocations: "trait de caractère | un trait fin", example_fr: "C'est un trait de caractère très marqué.", example_ru: "Это очень выраженная черта характера.", notes: "" },
   { id: "fr-103", topic: "description", level: "B1", fr: "ressembler à qn", article: "", pos: "verb", gender: "", ru: "быть похожим на кого-нибудь", ipa: "", register: "neutral", collocations: "ressembler à son père", example_fr: "Elle ressemble beaucoup à sa mère.", example_ru: "Она очень похожа на мать.", notes: "Управление: предлог à" },
   { id: "fr-104", topic: "description", level: "B1", fr: "par-dessus tout", article: "", pos: "adv", gender: "", ru: "больше всего", ipa: "", register: "courant", collocations: "aimer par-dessus tout", example_fr: "Ce que j'aime par-dessus tout, c'est lire.", example_ru: "Больше всего я люблю читать.", notes: "" },
+  { id: "fr-105", topic: "description", level: "B1", fr: "don", article: "le", pos: "noun", gender: "m", ru: "дар (природы)", ipa: "", register: "neutral", collocations: "avoir un don | un don naturel", example_fr: "Elle a un don pour les langues.", example_ru: "У неё дар к языкам.", notes: "" },
+  { id: "fr-106", topic: "description", level: "B1", fr: "front", article: "le", pos: "noun", gender: "m", ru: "лоб", ipa: "", register: "neutral", collocations: "un front haut | lever le front", example_fr: "Il a un front dégagé.", example_ru: "У него открытый лоб.", notes: "" },
+  { id: "fr-110", topic: "description", level: "B1", fr: "teint", article: "le", pos: "noun", gender: "m", ru: "цвет лица", ipa: "", register: "neutral", collocations: "un teint clair | un teint pâle", example_fr: "Elle a un teint frais.", example_ru: "У неё свежий цвет лица.", notes: "" },
   { id: "fr-112", topic: "description", level: "B1", fr: "raie", article: "la", pos: "noun", gender: "f", ru: "пробор (на волосах)", ipa: "", register: "neutral", collocations: "une raie au milieu | une raie sur le côté", example_fr: "Elle porte une raie au milieu.", example_ru: "Она носит пробор посередине.", notes: "" },
   { id: "fr-120", topic: "description", level: "B1", fr: "lisses", article: "", pos: "adj", gender: "", ru: "гладкие; блестящие", ipa: "", register: "neutral", collocations: "des cheveux lisses | une peau lisse", example_fr: "Elle a des cheveux longs et lisses.", example_ru: "У неё длинные и гладкие волосы.", notes: "brillants — блестящие, soyeux — шелковистые" }
 ];
+
+const BOX_INTERVALS_DAYS = { 1: 1, 2: 3, 3: 7, 4: 21 };
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 let allWords = [...BUILTIN_WORDS];
 let filteredWords = [];
 let currentIndex = 0;
 let currentMode = 'cards';
+let selectedBox = null;
 let isFlipped = false;
 let quizAnswered = false;
+let genderAnswered = false;
 
 let progress = {};
+let srs = {};
 let stats = { correct: 0, total: 0 };
+
 try {
   progress = JSON.parse(localStorage.getItem('fr_trainer_progress') || '{}');
+  srs = JSON.parse(localStorage.getItem('fr_trainer_srs') || '{}');
   stats = JSON.parse(localStorage.getItem('fr_trainer_stats') || '{"correct":0,"total":0}');
 } catch (e) {}
+
+// Миграция старого progress -> srs, если корзины ещё не заполнены
+allWords.forEach(w => {
+  if (!srs[w.id] && progress[w.id]) {
+    const b = progress[w.id] === 'learned' ? 4 : 1;
+    srs[w.id] = { box: b, nextReview: Date.now() + (b === 4 ? 21 * DAY_MS : 0) };
+  }
+});
+
+function getWordSrs(id) {
+  if (srs[id]) return srs[id];
+  if (progress[id] === 'learned') return { box: 4, nextReview: Date.now() + 21 * DAY_MS };
+  if (progress[id] === 'repeat') return { box: 1, nextReview: 0 };
+  return { box: 0, nextReview: 0 };
+}
+
+function isWordDue(id) {
+  const s = getWordSrs(id);
+  if (s.box === 0) return true;
+  return Date.now() >= (s.nextReview || 0);
+}
+
+function updateWordSrs(id, isCorrect) {
+  const cur = getWordSrs(id);
+  const nextBox = isCorrect ? Math.min(4, cur.box + 1) : 1;
+  const intervalDays = BOX_INTERVALS_DAYS[nextBox] || 1;
+  srs[id] = {
+    box: nextBox,
+    nextReview: isCorrect ? Date.now() + intervalDays * DAY_MS : Date.now()
+  };
+  progress[id] = nextBox === 4 ? 'learned' : (isCorrect ? 'learning' : 'repeat');
+}
 
 function saveState() {
   try {
     localStorage.setItem('fr_trainer_progress', JSON.stringify(progress));
+    localStorage.setItem('fr_trainer_srs', JSON.stringify(srs));
     localStorage.setItem('fr_trainer_stats', JSON.stringify(stats));
   } catch (e) {}
   updateStatsUI();
@@ -163,6 +232,16 @@ function formatFrWord(w) {
   if (!w.article) return w.fr;
   if (w.article === "l'") return "l'" + w.fr;
   return w.article + " " + w.fr;
+}
+
+function getWordGender(w) {
+  const g = (w.gender || '').trim().toLowerCase();
+  if (g === 'm' || g === 'м' || g === 'masc') return 'm';
+  if (g === 'f' || g === 'ж' || g === 'fem') return 'f';
+  const a = (w.article || '').trim().toLowerCase();
+  if (a === 'le' || a === 'un') return 'm';
+  if (a === 'la' || a === 'une') return 'f';
+  return '';
 }
 
 function escapeHtml(str) {
@@ -434,48 +513,67 @@ function initFilters() {
   lSel.innerHTML = '<option value="all">Все уровни</option>' + levels.map(l => `<option value="${escapeHtml(l)}">${escapeHtml(l)}</option>`).join('');
 }
 
+function selectBox(boxNum) {
+  selectedBox = (selectedBox === boxNum) ? null : boxNum;
+  document.querySelectorAll('.box-pill').forEach(el => {
+    el.classList.toggle('active', Number(el.dataset.box) === selectedBox);
+  });
+  applyFilters();
+}
+
 function applyFilters() {
   const t = document.getElementById('topicFilter').value;
   const l = document.getElementById('levelFilter').value;
-  const rep = document.getElementById('onlyRepeat').checked;
+  const dueOnly = document.getElementById('onlyDue').checked;
   filteredWords = allWords.filter(w => {
     if (t !== 'all' && w.topic !== t) return false;
     if (l !== 'all' && w.level !== l) return false;
-    if (rep && progress[w.id] === 'learned') return false;
+    if (selectedBox !== null && getWordSrs(w.id).box !== selectedBox) return false;
+    if (dueOnly && !isWordDue(w.id)) return false;
+    if (currentMode === 'gender' && !getWordGender(w)) return false;
     return true;
   });
   currentIndex = 0;
   isFlipped = false;
+  quizAnswered = false;
+  genderAnswered = false;
   updateStatsUI();
   renderCard();
 }
 
 function updateStatsUI() {
-  const total = allWords.length;
-  let learned = 0, repeat = 0;
+  const counts = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0 };
+  let due = 0;
   allWords.forEach(w => {
-    if (progress[w.id] === 'learned') learned++;
-    else if (progress[w.id] === 'repeat') repeat++;
+    const s = getWordSrs(w.id);
+    counts[s.box] = (counts[s.box] || 0) + 1;
+    if (isWordDue(w.id)) due++;
   });
-  document.getElementById('stTotal').textContent = total;
-  document.getElementById('stLearned').textContent = learned;
-  document.getElementById('stRepeat').textContent = repeat;
+  for (let b = 0; b <= 4; b++) {
+    const el = document.getElementById('bCount' + b);
+    if (el) el.textContent = counts[b];
+  }
+  document.getElementById('stTotal').textContent = allWords.length;
+  document.getElementById('stDue').textContent = due;
+  document.getElementById('stLearned').textContent = counts[4];
   document.getElementById('stAcc').textContent = stats.total ? Math.round((stats.correct / stats.total) * 100) + '%' : '—';
 }
 
 function setMode(mode) {
   currentMode = mode;
   isFlipped = false;
+  quizAnswered = false;
+  genderAnswered = false;
   document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
-  renderCard();
+  applyFilters();
 }
 
-function markWord(status) {
+function markWord(isCorrect) {
   const w = filteredWords[currentIndex];
   if (!w) return;
-  progress[w.id] = status;
+  updateWordSrs(w.id, isCorrect);
   stats.total++;
-  if (status === 'learned') stats.correct++;
+  if (isCorrect) stats.correct++;
   saveState();
   nextCard();
 }
@@ -485,6 +583,7 @@ function nextCard() {
   currentIndex = (currentIndex + 1) % filteredWords.length;
   isFlipped = false;
   quizAnswered = false;
+  genderAnswered = false;
   renderCard();
 }
 
@@ -493,19 +592,22 @@ function prevCard() {
   currentIndex = (currentIndex - 1 + filteredWords.length) % filteredWords.length;
   isFlipped = false;
   quizAnswered = false;
+  genderAnswered = false;
   renderCard();
 }
 
 function renderCard() {
   const area = document.getElementById('cardArea');
   if (filteredWords.length === 0) {
-    area.innerHTML = '<div class="empty-state">Нет слов по выбранным фильтрам</div>';
+    area.innerHTML = `<div class="empty-state">${currentMode === 'gender' ? 'Нет существительных с указанным родом/артиклем по выбранным фильтрам.' : 'Нет слов по выбранным фильтрам.'}</div>`;
     return;
   }
   const w = filteredWords[currentIndex];
   const dir = document.getElementById('dirFilter').value;
   const fullFr = formatFrWord(w);
-  const stLabel = progress[w.id] === 'learned' ? '✅ Выучено' : (progress[w.id] === 'repeat' ? '🔁 На повторение' : '🆕 Новое');
+  const s = getWordSrs(w.id);
+  const boxLabel = s.box === 0 ? '🆕 Новое' : `📦 Корзина ${s.box}`;
+  const dueBadge = isWordDue(w.id) ? '<span class="tag tag-due">⏰ Пора повторить</span>' : '';
 
   const headerHtml = `
     <div class="word-header">
@@ -514,15 +616,15 @@ function renderCard() {
         <span class="tag">${escapeHtml(w.topic)}</span>
         <span class="tag">${escapeHtml(w.level)}</span>
         ${w.pos ? `<span class="tag">${escapeHtml(w.pos)}</span>` : ''}
-        ${w.gender ? `<span class="tag">род: ${escapeHtml(w.gender)}</span>` : ''}
-        <span class="tag">${stLabel}</span>
+        <span class="tag">${boxLabel}</span>
+        ${dueBadge}
       </div>
       <button type="button" onclick="speak(formatFrWord(filteredWords[currentIndex]))">🔊 Озвучить</button>
     </div>`;
 
   if (currentMode === 'cards') {
-    const frontText = dir === 'fr-ru' ? fullFr : w.ru.split(';').map(s => s.trim()).join(', ');
-    const backText = dir === 'fr-ru' ? w.ru.split(';').map(s => s.trim()).join(', ') : fullFr;
+    const frontText = dir === 'fr-ru' ? fullFr : w.ru.split(';').map(x => x.trim()).join(', ');
+    const backText = dir === 'fr-ru' ? w.ru.split(';').map(x => x.trim()).join(', ') : fullFr;
     area.innerHTML = `
       ${headerHtml}
       <div>
@@ -539,8 +641,8 @@ function renderCard() {
       <div class="controls-bottom">
         <button onclick="prevCard()">← Назад</button>
         <button class="primary" onclick="isFlipped=!isFlipped; renderCard();">${isFlipped ? 'Скрыть' : 'Перевернуть'}</button>
-        <button class="btn-repeat" onclick="markWord('repeat')">Не знаю</button>
-        <button class="btn-know" onclick="markWord('learned')">Знаю</button>
+        <button class="btn-repeat" onclick="markWord(false)">Не знаю (→ К1)</button>
+        <button class="btn-know" onclick="markWord(true)">Знаю (→ К${Math.min(4, s.box + 1)})</button>
         <button onclick="nextCard()">Далее →</button>
       </div>`;
   } else if (currentMode === 'quiz') {
@@ -570,12 +672,29 @@ function renderCard() {
     document.querySelectorAll('.option-btn').forEach((btn, i) => {
       btn.onclick = () => checkQuiz(btn, options[i], correctAns);
     });
+  } else if (currentMode === 'gender') {
+    genderAnswered = false;
+    area.innerHTML = `
+      ${headerHtml}
+      <div>
+        <div class="main-word">${escapeHtml(w.fr)}</div>
+        <div class="ipa">${escapeHtml(w.ru.split(';').map(x => x.trim()).join(', '))}</div>
+        <div class="gender-grid">
+          <button class="gender-btn m" id="btnMasc" onclick="checkGender('m')">le / un<br><span style="font-size:0.8rem;font-weight:400;">мужской род (m)</span></button>
+          <button class="gender-btn f" id="btnFem" onclick="checkGender('f')">la / une<br><span style="font-size:0.8rem;font-weight:400;">женский род (f)</span></button>
+        </div>
+        <div id="genderFeedback"></div>
+      </div>
+      <div class="controls-bottom">
+        <button onclick="prevCard()">← Назад</button>
+        <button onclick="nextCard()">Следующее слово →</button>
+      </div>`;
   } else if (currentMode === 'write') {
     const accents = ['é','è','ê','ë','à','â','ç','î','ï','ô','û','ù','œ'];
     area.innerHTML = `
       ${headerHtml}
       <div>
-        <div class="main-word">${escapeHtml(w.ru.split(';').map(s => s.trim()).join(', '))}</div>
+        <div class="main-word">${escapeHtml(w.ru.split(';').map(x => x.trim()).join(', '))}</div>
         <div class="write-box">
           <input type="text" id="writeInput" placeholder="Введите слово на французском..." autocomplete="off" onkeydown="if(event.key==='Enter') checkWrite()">
           <div class="accents">
@@ -628,18 +747,44 @@ function renderDetails(w) {
   </div>`;
 }
 
+function checkGender(chosen) {
+  if (genderAnswered) return;
+  genderAnswered = true;
+  const w = filteredWords[currentIndex];
+  const correct = getWordGender(w);
+  const btnM = document.getElementById('btnMasc');
+  const btnF = document.getElementById('btnFem');
+  const fb = document.getElementById('genderFeedback');
+  const ok = chosen === correct;
+
+  updateWordSrs(w.id, ok);
+  stats.total++;
+  if (ok) stats.correct++;
+  saveState();
+
+  if (ok) {
+    (chosen === 'm' ? btnM : btnF).classList.add('correct');
+    fb.innerHTML = `<div style="color:var(--success);font-weight:600;text-align:center;margin-top:12px;">✅ Верно! ${escapeHtml(formatFrWord(w))}</div>` + renderDetails(w);
+  } else {
+    (chosen === 'm' ? btnM : btnF).classList.add('wrong');
+    (correct === 'm' ? btnM : btnF).classList.add('correct');
+    fb.innerHTML = `<div style="color:var(--danger);font-weight:600;text-align:center;margin-top:12px;">❌ Правильно: ${escapeHtml(formatFrWord(w))} (${correct === 'm' ? 'муж. род' : 'жен. род'})</div>` + renderDetails(w);
+  }
+  speak(formatFrWord(w));
+}
+
 function checkQuiz(btn, chosen, correctAns) {
   if (quizAnswered) return;
   quizAnswered = true;
   const w = filteredWords[currentIndex];
+  const ok = chosen === correctAns;
+  updateWordSrs(w.id, ok);
   stats.total++;
-  if (chosen === correctAns) {
+  if (ok) {
     btn.classList.add('correct');
-    progress[w.id] = 'learned';
     stats.correct++;
   } else {
     btn.classList.add('wrong');
-    progress[w.id] = 'repeat';
     document.querySelectorAll('.option-btn').forEach(b => {
       if (b.textContent.slice(b.textContent.indexOf('. ') + 2) === correctAns) b.classList.add('correct');
     });
@@ -673,14 +818,14 @@ function checkWrite() {
   const userAns = normalizeStr(inp.value, strip);
   const valid1 = normalizeStr(w.fr, strip);
   const valid2 = normalizeStr(formatFrWord(w), strip);
+  const ok = userAns === valid1 || userAns === valid2;
 
+  updateWordSrs(w.id, ok);
   stats.total++;
-  if (userAns === valid1 || userAns === valid2) {
-    progress[w.id] = 'learned';
+  if (ok) {
     stats.correct++;
     fb.innerHTML = `<div style="color:var(--success);font-weight:600;text-align:center;margin-top:8px;">✅ Верно! ${escapeHtml(formatFrWord(w))}</div>` + renderDetails(w);
   } else {
-    progress[w.id] = 'repeat';
     fb.innerHTML = `<div style="color:var(--danger);font-weight:600;text-align:center;margin-top:8px;">❌ Правильный ответ: ${escapeHtml(formatFrWord(w))}</div>` + renderDetails(w);
   }
   saveState();
@@ -693,13 +838,12 @@ function checkCloze() {
   const fb = document.getElementById('clozeFeedback');
   if (!inp || !fb) return;
   const ok = normalizeStr(inp.value, false) === normalizeStr(w.fr, false);
+  updateWordSrs(w.id, ok);
   stats.total++;
   if (ok) {
-    progress[w.id] = 'learned';
     stats.correct++;
     fb.innerHTML = `<div style="color:var(--success);font-weight:600;text-align:center;margin-top:8px;">✅ Верно! ${escapeHtml(w.example_fr)}</div>`;
   } else {
-    progress[w.id] = 'repeat';
     fb.innerHTML = `<div style="color:var(--danger);font-weight:600;text-align:center;margin-top:8px;">❌ Слово: ${escapeHtml(w.fr)} — ${escapeHtml(w.example_fr)}</div>`;
   }
   saveState();
@@ -720,7 +864,7 @@ function downloadTemplate() {
 }
 
 function exportProgress() {
-  const blob = new Blob([JSON.stringify({ progress, stats }, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ progress, srs, stats }, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = 'french_progress.json';
@@ -735,6 +879,7 @@ function importProgress(e) {
     try {
       const data = JSON.parse(ev.target.result);
       if (data.progress) progress = data.progress;
+      if (data.srs) srs = data.srs;
       if (data.stats) stats = data.stats;
       saveState();
       applyFilters();
@@ -745,9 +890,12 @@ function importProgress(e) {
 }
 
 function resetProgress() {
-  if (!confirm('Сбросить весь прогресс обучения?')) return;
+  if (!confirm('Сбросить весь прогресс и корзины повторения?')) return;
   progress = {};
+  srs = {};
   stats = { correct: 0, total: 0 };
+  selectedBox = null;
+  document.querySelectorAll('.box-pill').forEach(el => el.classList.remove('active'));
   saveState();
   applyFilters();
 }
@@ -761,8 +909,10 @@ document.addEventListener('keydown', (e) => {
     if (e.code === 'Space') { e.preventDefault(); isFlipped = !isFlipped; renderCard(); }
     else if (e.key === 'ArrowRight') nextCard();
     else if (e.key === 'ArrowLeft') prevCard();
-    else if (e.key === '1') markWord('repeat');
-    else if (e.key === '2') markWord('learned');
+    else if (e.key === '1') markWord(false);
+    else if (e.key === '2') markWord(true);
+  } else if (currentMode === 'gender' && (e.key === '1' || e.key === '2')) {
+    checkGender(e.key === '1' ? 'm' : 'f');
   } else if (currentMode === 'quiz' && ['1','2','3','4'].includes(e.key)) {
     const btns = document.querySelectorAll('.option-btn');
     if (btns[Number(e.key) - 1]) btns[Number(e.key) - 1].click();

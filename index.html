@@ -88,6 +88,13 @@
     .options-grid { grid-template-columns: 1fr; }
     .main-word { font-size: 1.6rem; }
   }
+  .tatoeba-box { margin-top: 12px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 10px; padding: 12px; text-align: left; font-size: 0.9rem; }
+  .tatoeba-item { padding: 8px 0; border-bottom: 1px dashed #cbd5e1; }
+  .tatoeba-item:last-child { border-bottom: none; padding-bottom: 0; }
+  .tatoeba-fr { font-weight: 600; color: #1e293b; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .tatoeba-ru { color: #475569; font-size: 0.85rem; margin-top: 2px; }
+  .tatoeba-actions { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+  .tatoeba-actions button { padding: 4px 9px; font-size: 0.78rem; }
 </style>
 </head>
 <body>
@@ -474,6 +481,15 @@ function applyRows(rows) {
       notes: String(r.notes || '').trim()
     }));
   if (parsed.length > 0) {
+    try {
+      const customExamples = JSON.parse(localStorage.getItem('fr_trainer_examples') || '{}');
+      parsed.forEach(w => {
+        if (customExamples[w.id]) {
+          w.example_fr = customExamples[w.id].example_fr || w.example_fr;
+          w.example_ru = customExamples[w.id].example_ru || w.example_ru;
+        }
+      });
+    } catch (e) {}
     allWords = parsed;
     initFilters();
     applyFilters();
@@ -818,11 +834,106 @@ function renderCard() {
 
 function renderDetails(w) {
   const cols = w.collocations ? w.collocations.split('|').map(s => s.trim()).join(' • ') : '';
+  const hasSavedExample = w.example_fr && w.example_fr.trim().length > 0;
   return `<div class="extra-info">
     ${cols ? `<p><strong>Коллокации:</strong> ${escapeHtml(cols)}</p>` : ''}
-    ${w.example_fr ? `<p><strong>Пример:</strong> ${escapeHtml(w.example_fr)} <button type="button" style="padding:2px 6px;font-size:0.75rem;" onclick="speak(filteredWords[currentIndex].example_fr, 'fr-FR')">🔊</button><br><span style="color:var(--muted);">${escapeHtml(w.example_ru)}</span></p>` : ''}
+    ${hasSavedExample ? `<p><strong>Пример:</strong> ${escapeHtml(w.example_fr)} <button type="button" style="padding:2px 6px;font-size:0.75rem;" onclick="speak(filteredWords[currentIndex].example_fr, 'fr-FR')">🔊</button><br><span style="color:var(--muted);">${escapeHtml(w.example_ru)}</span></p>` : ''}
     ${w.notes ? `<p><strong>Заметка:</strong> ${escapeHtml(w.notes)}</p>` : ''}
+    <div style="margin-top:8px;">
+      <button type="button" style="font-size:0.82rem; padding:6px 10px;" onclick="loadTatoebaExamples()">🌐 Живые примеры с Tatoeba</button>
+    </div>
+    <div id="tatoebaContainer"></div>
   </div>`;
+}
+
+let lastTatoebaResults = [];
+
+function cleanQueryForTatoeba(fr) {
+  return String(fr || '')
+    .replace(/\bqch\b|\bqn\b|\bf\.\b|quelqu'un|quelque chose/gi, '')
+    .replace(/[()]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+async function loadTatoebaExamples() {
+  const w = filteredWords[currentIndex];
+  const box = document.getElementById('tatoebaContainer');
+  if (!w || !box) return;
+
+  const query = cleanQueryForTatoeba(w.fr);
+  if (!query) {
+    box.innerHTML = '<div class="tatoeba-box">Не удалось сформировать запрос для этого выражения.</div>';
+    return;
+  }
+
+  box.innerHTML = '<div class="tatoeba-box">⏳ Загрузка живых примеров с Tatoeba...</div>';
+
+  try {
+    const url = 'https://tatoeba.org/en/api_v0/search?from=fra&to=rus&query=' + encodeURIComponent(query) + '&orphans=no&unapproved=no&page=1';
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    const results = (data.results || []).slice(0, 4);
+
+    if (!results.length) {
+      box.innerHTML = `<div class="tatoeba-box">По запросу <strong>${escapeHtml(query)}</strong> примеров с переводом не найдено. <a href="https://tatoeba.org/ru/sentences/search?from=fra&to=rus&query=${encodeURIComponent(query)}" target="_blank" rel="noopener">Открыть на Tatoeba ↗</a></div>`;
+      return;
+    }
+
+    lastTatoebaResults = results.map(r => {
+      const frText = r.text || '';
+      let ruText = '';
+      if (Array.isArray(r.translations)) {
+        for (const group of r.translations) {
+          if (Array.isArray(group)) {
+            const found = group.find(t => t && t.lang === 'rus' && t.text);
+            if (found) { ruText = found.text; break; }
+          }
+        }
+      }
+      return { fr: frText, ru: ruText };
+    }).filter(x => x.fr);
+
+    if (!lastTatoebaResults.length) {
+      box.innerHTML = `<div class="tatoeba-box">Подходящих пар FR–RU не найдено. <a href="https://tatoeba.org/ru/sentences/search?from=fra&to=rus&query=${encodeURIComponent(query)}" target="_blank" rel="noopener">Открыть на Tatoeba ↗</a></div>`;
+      return;
+    }
+
+    box.innerHTML = `<div class="tatoeba-box">
+      <div style="font-weight:600; margin-bottom:6px; color:#1d4ed8;">Примеры с Tatoeba для «${escapeHtml(query)}»:</div>
+      ${lastTatoebaResults.map((ex, i) => `
+        <div class="tatoeba-item">
+          <div class="tatoeba-fr">
+            <span>${escapeHtml(ex.fr)}</span>
+            <button type="button" style="padding:2px 6px; font-size:0.75rem; flex-shrink:0;" onclick="speak(lastTatoebaResults[${i}].fr, 'fr-FR')">🔊</button>
+          </div>
+          ${ex.ru ? `<div class="tatoeba-ru">${escapeHtml(ex.ru)}</div>` : ''}
+          <div class="tatoeba-actions">
+            <button type="button" onclick="saveTatoebaExample(${i})">💾 Сохранить в карточку</button>
+          </div>
+        </div>
+      `).join('')}
+    </div>`;
+  } catch (err) {
+    box.innerHTML = `<div class="tatoeba-box">Не удалось загрузить примеры прямо в браузере (нет сети или блокировка CORS).<br>
+      <a href="https://tatoeba.org/ru/sentences/search?from=fra&to=rus&query=${encodeURIComponent(query)}" target="_blank" rel="noopener" style="display:inline-block; margin-top:6px; font-weight:600;">Открыть примеры на Tatoeba.org ↗</a>
+    </div>`;
+  }
+}
+
+function saveTatoebaExample(idx) {
+  const w = filteredWords[currentIndex];
+  const ex = lastTatoebaResults[idx];
+  if (!w || !ex) return;
+  w.example_fr = ex.fr;
+  w.example_ru = ex.ru || '';
+  try {
+    const customExamples = JSON.parse(localStorage.getItem('fr_trainer_examples') || '{}');
+    customExamples[w.id] = { example_fr: w.example_fr, example_ru: w.example_ru };
+    localStorage.setItem('fr_trainer_examples', JSON.stringify(customExamples));
+  } catch (e) {}
+  renderCard();
 }
 
 function checkGender(chosen) {

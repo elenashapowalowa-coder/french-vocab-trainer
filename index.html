@@ -95,6 +95,13 @@
   .tatoeba-ru { color: #475569; font-size: 0.85rem; margin-top: 2px; }
   .tatoeba-actions { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
   .tatoeba-actions button { padding: 4px 9px; font-size: 0.78rem; }
+  .ext-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+  .ext-btn { display: inline-flex; align-items: center; gap: 4px; font-size: 0.82rem; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); background: #fff; color: var(--text); text-decoration: none; cursor: pointer; transition: 0.15s; }
+  .ext-btn:hover { border-color: var(--primary); color: var(--primary); }
+  .ext-btn.video { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
+  .ext-btn.video:hover { border-color: #dc2626; }
+  .ext-btn.youglish { background: #f0fdf4; border-color: #bbf7d0; color: #15803d; }
+  .ext-btn.youglish:hover { border-color: #16a34a; }
 </style>
 </head>
 <body>
@@ -839,8 +846,10 @@ function renderDetails(w) {
     ${cols ? `<p><strong>Коллокации:</strong> ${escapeHtml(cols)}</p>` : ''}
     ${hasSavedExample ? `<p><strong>Пример:</strong> ${escapeHtml(w.example_fr)} <button type="button" style="padding:2px 6px;font-size:0.75rem;" onclick="speak(filteredWords[currentIndex].example_fr, 'fr-FR')">🔊</button><br><span style="color:var(--muted);">${escapeHtml(w.example_ru)}</span></p>` : ''}
     ${w.notes ? `<p><strong>Заметка:</strong> ${escapeHtml(w.notes)}</p>` : ''}
-    <div style="margin-top:8px;">
-      <button type="button" style="font-size:0.82rem; padding:6px 10px;" onclick="loadTatoebaExamples()">🌐 Живые примеры с Tatoeba</button>
+    <div class="ext-actions">
+      <button type="button" class="ext-btn" onclick="loadTatoebaExamples()">🌐 Tatoeba</button>
+      <a class="ext-btn youglish" href="https://youglish.com/pronounce/${encodeURIComponent(cleanQueryForTatoeba(w.fr) || w.fr)}/french" target="_blank" rel="noopener">🎬 YouGlish (видео)</a>
+      <a class="ext-btn video" href="https://www.youtube.com/results?search_query=${encodeURIComponent((cleanQueryForTatoeba(w.fr) || w.fr) + ' français')}" target="_blank" rel="noopener">▶️ YouTube</a>
     </div>
     <div id="tatoebaContainer"></div>
   </div>`;
